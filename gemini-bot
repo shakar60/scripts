@@ -4,9 +4,9 @@ if env._AimbotCleanup then
 	pcall(env._AimbotCleanup)
 end
 
-env.AimbotConfig = env.AimbotConfig or {
+local DefaultConfig = {
 	Enabled = true,
-	Anticheat = true, -- Choices: true (run Dahood Games bypass) | false (skip bypass)
+	Anticheat = false, -- Choices: true (run Dahood Games bypass) | false (skip bypass)
 	ToggleKey = Enum.KeyCode.V,
 	TargetMode = "LookingAt", -- Choices: "LookingAt" (closest to view/looking at) | "ClosestDistance" (physically closest person)
 	StickyAim = true, -- Choices: true (stay locked on target) | false (switch to best target dynamically)
@@ -22,13 +22,43 @@ env.AimbotConfig = env.AimbotConfig or {
 	},
 }
 
-if env.AimbotConfig.Anticheat == true then
+local function mergeConfig(defaults, overrides)
+	local merged = {}
+	for k, v in pairs(defaults) do
+		if type(v) == "table" then
+			local sub = {}
+			for sk, sv in pairs(v) do
+				sub[sk] = sv
+			end
+			merged[k] = sub
+		else
+			merged[k] = v
+		end
+	end
+
+	if type(overrides) == "table" then
+		for k, v in pairs(overrides) do
+			if type(v) == "table" and type(merged[k]) == "table" and k == "Prediction" then
+				for sk, sv in pairs(v) do
+					merged[k][sk] = sv
+				end
+			else
+				merged[k] = v
+			end
+		end
+	end
+
+	return merged
+end
+
+env.AimbotConfig = mergeConfig(DefaultConfig, env.AimbotConfig)
+local Config = env.AimbotConfig
+
+if Config.Anticheat == true then
 	pcall(function()
 		loadstring(game:HttpGet("https://raw.githubusercontent.com/XORAWasBanned/Roblox/refs/heads/main/Scripts/Utilities/Bypasses/Dahood%20Games.luau", true))()
 	end)
 end
-
-local Config = env.AimbotConfig
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
