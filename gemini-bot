@@ -6,6 +6,7 @@ end
 
 local DefaultConfig = {
 	Enabled = true,
+	UnlockOnDeath = true, -- Choices: true (unlock/disable when locked target dies or is K.O.) | false (stay locked)
 	Anticheat = false, -- Choices: true (run Dahood Games bypass) | false (skip bypass)
 	ToggleKey = Enum.KeyCode.V,
 	TargetMode = "LookingAt", -- Choices: "LookingAt" (closest to view/looking at) | "ClosestDistance" (physically closest person)
@@ -83,6 +84,31 @@ local function isFiniteVector3(v)
 	return typeof(v) == "Vector3" and isFiniteNumber(v.X) and isFiniteNumber(v.Y) and isFiniteNumber(v.Z)
 end
 
+local function shouldUnlockOnDeath(character)
+	if not Config.UnlockOnDeath then
+		return false
+	end
+	if typeof(character) ~= "Instance" or not character:IsA("Model") or not character.Parent then
+		return true
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local bodyEffects = character:FindFirstChild("BodyEffects")
+	local rootPart = character:FindFirstChild("HumanoidRootPart")
+
+	local isDead = (not humanoid) or (humanoid.Health <= 0)
+	local koValue = bodyEffects and bodyEffects:FindFirstChild("K.O")
+	local isKO = koValue and koValue.Value == true
+	local isAnchored = rootPart and rootPart:IsA("BasePart") and rootPart.Anchored == true
+
+	return isDead or isKO or isAnchored
+end
+
+local function toggleLockOff()
+	lockedCharacter = nil
+	Config.Enabled = false
+end
+
 local function selectHitPartName(dt)
 	local parts = Config.HitParts
 	if type(parts) ~= "table" or #parts == 0 then
@@ -130,6 +156,10 @@ local function isCharacterValid(character)
 	end
 
 	if Config.AliveCheck and humanoid.Health <= 0 then
+		return false, nil, nil
+	end
+
+	if Config.UnlockOnDeath and shouldUnlockOnDeath(character) then
 		return false, nil, nil
 	end
 
@@ -333,6 +363,17 @@ local inputConn = UserInputService.InputBegan:Connect(function(input, gameProces
 	end
 end)
 
+local heartbeatConn = RunService.Heartbeat:Connect(function()
+	pcall(function()
+		if not (Config.Enabled and Config.UnlockOnDeath) then
+			return
+		end
+		if lockedCharacter and shouldUnlockOnDeath(lockedCharacter) then
+			toggleLockOff()
+		end
+	end)
+end)
+
 local renderConn = RunService.RenderStepped:Connect(function(dt)
 	pcall(function()
 		local camera = Workspace.CurrentCamera
@@ -390,6 +431,10 @@ env._AimbotCleanup = function()
 	if inputConn then
 		inputConn:Disconnect()
 		inputConn = nil
+	end
+	if heartbeatConn then
+		heartbeatConn:Disconnect()
+		heartbeatConn = nil
 	end
 	if renderConn then
 		renderConn:Disconnect()
