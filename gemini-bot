@@ -1,0 +1,295 @@
+getgenv().AimbotConfig = getgenv().AimbotConfig or {
+	Enabled = true,
+	ToggleKey = Enum.KeyCode.V,
+	TargetMode = "LookingAt", -- Choices: "LookingAt" (closest to view/looking at) | "ClosestDistance" (physically closest person)
+	StickyAim = true, -- Choices: true (stay locked on target) | false (switch to best target dynamically)
+	TeamCheck = true, -- Choices: true (ignore teammates) | false (target everyone)
+	AliveCheck = true, -- Choices: true (ignore dead players) | false (include dead players)
+	VisibilityCheck = true, -- Choices: true (ignore targets behind walls) | false (lock through walls)
+	HitParts = { "Head" }, -- Choices: { "Head" } for single part, or multiple e.g. { "Head", "HumanoidRootPart", "UpperTorso" }
+	RandomHitpartSpeed = 0.25,
+	Smoothness = 0.18, -- Choices: 0 (instant snap) | 0.01 to 1+ (higher = smoother/slower tracking)
+	Prediction = {
+		X = 0.135,
+		Y = 0.115,
+	},
+}
+
+local Config = getgenv().AimbotConfig
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+type TargetCandidate = {
+	Character: Model,
+	Humanoid: Humanoid,
+	RootPart: BasePart,
+	Part: BasePart,
+	Score: number,
+}
+
+local isAimbotActive: boolean = Config.Enabled
+local lockedCharacter: Model? = nil
+local currentHitPartName: string = (Config.HitParts and Config.HitParts[1]) or "Head"
+local hitpartTimer: number = 0
+
+local function selectHitPartName(dt: number): string
+	local parts = Config.HitParts or { "Head" }
+	if #parts == 0 then
+		return "HumanoidRootPart"
+	elseif #parts == 1 then
+		currentHitPartName = parts[1]
+		return currentHitPartName
+	end
+
+	hitpartTimer += dt
+	if hitpartTimer >= math.max(0.01, Config.RandomHitpartSpeed or 0.25) then
+		hitpartTimer = 0
+		local nextName = parts[math.random(1, #parts)]
+		if #parts > 1 and nextName == currentHitPartName then
+			local idx = table.find(parts, currentHitPartName) or 1
+			nextName = parts[(idx % #parts) + 1]
+		end
+		currentHitPartName = nextName
+	end
+
+	return currentHitPartName
+end
+
+local function isCharacterValid(character: Model?): (boolean, Humanoid?, BasePart?)
+	if not character or not character.Parent then
+		return false, nil, nil
+	end
+
+	local player = Players:GetPlayerFromCharacter(character)
+	if player == localPlayer then
+		return false, nil, nil
+	end
+
+	if Config.TeamCheck and player and localPlayer.Team and player.Team == localPlayer.Team then
+		return false, nil, nil
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local rootPart = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not rootPart then
+		return false, nil, nil
+	end
+
+	if Config.AliveCheck and humanoid.Health <= 0 then
+		return false, nil, nil
+	end
+
+	return true, humanoid, rootPart
+end
+
+local function isPartVisible(targetPart: BasePart, targetCharacter: Model): boolean
+	if not Config.VisibilityCheck then
+		return true
+	end
+
+	local origin = camera.CFrame.Position
+	local direction = targetPart.Position - origin
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local ignoreList: { Instance } = { targetCharacter }
+	if localPlayer.Character then
+		table.insert(ignoreList, localPlayer.Character)
+	end
+	rayParams.FilterDescendantsInstances = ignoreList
+
+	local result = Workspace:Raycast(origin, direction, rayParams)
+	return result == nil
+end
+
+local function resolveAimPart(character: Model, rootPart: BasePart, partName: string): BasePart
+	local chosen = character:FindFirstChild(partName)
+	if chosen and chosen:IsA("BasePart") then
+		return chosen
+	end
+	return rootPart
+end
+
+local function computePredictedWorldPosition(aimPart: BasePart, rootPart: BasePart): Vector3
+	local pred = Config.Prediction or {}
+	local predX = pred.X or 0
+	local predY = pred.Y or 0
+
+	local velocity = aimPart.AssemblyLinearVelocity
+	if velocity.Magnitude < 0.05 then
+		velocity = rootPart.AssemblyLinearVelocity
+	end
+
+	local offset = Vector3.new(
+		velocity.X * predX,
+		velocity.Y * predY,
+		velocity.Z * ((predX + predY) * 0.5)
+	)
+
+	return aimPart.Position + offset
+end
+
+local function getTargetScore(aimPart: BasePart, predictedPos: Vector3): number?
+	local camCFrame = camera.CFrame
+
+	if Config.TargetMode == "ClosestDistance" then
+		local originPos = camCFrame.Position
+		if localPlayer.Character then
+			local localRoot = localPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if localRoot then
+				originPos = localRoot.Position
+			end
+		end
+		return (aimPart.Position - originPos).Magnitude
+	end
+
+	local screenVec, onScreen = camera:WorldToViewportPoint(predictedPos)
+	if not onScreen or screenVec.Z <= 0 then
+		return nil
+	end
+
+	local viewportCenter = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
+	local screenPos = Vector2.new(screenVec.X, screenVec.Y)
+	return (screenPos - viewportCenter).Magnitude
+end
+
+local function findBestTarget(activePartName: string): TargetCandidate?
+	local bestCandidate: TargetCandidate? = nil
+	local bestScore = math.huge
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player == localPlayer then
+			continue
+		end
+
+		local character = player.Character
+		local valid, humanoid, rootPart = isCharacterValid(character)
+		if not valid or not character or not humanoid or not rootPart then
+			continue
+		end
+
+		local aimPart = resolveAimPart(character, rootPart, activePartName)
+		if not isPartVisible(aimPart, character) then
+			continue
+		end
+
+		local predictedPos = computePredictedWorldPosition(aimPart, rootPart)
+		local score = getTargetScore(aimPart, predictedPos)
+		if score and score < bestScore then
+			bestScore = score
+			bestCandidate = {
+				Character = character,
+				Humanoid = humanoid,
+				RootPart = rootPart,
+				Part = aimPart,
+				Score = score,
+			}
+		end
+	end
+
+	return bestCandidate
+end
+
+local function getLockedTargetIfValid(activePartName: string): TargetCandidate?
+	if not lockedCharacter then
+		return nil
+	end
+
+	local valid, humanoid, rootPart = isCharacterValid(lockedCharacter)
+	if not valid or not lockedCharacter or not humanoid or not rootPart then
+		lockedCharacter = nil
+		return nil
+	end
+
+	local aimPart = resolveAimPart(lockedCharacter, rootPart, activePartName)
+	if not isPartVisible(aimPart, lockedCharacter) then
+		lockedCharacter = nil
+		return nil
+	end
+
+	return {
+		Character = lockedCharacter,
+		Humanoid = humanoid,
+		RootPart = rootPart,
+		Part = aimPart,
+		Score = 0,
+	}
+end
+
+if isAimbotActive then
+	local initialTarget = findBestTarget(currentHitPartName)
+	if initialTarget then
+		lockedCharacter = initialTarget.Character
+	end
+end
+
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == (Config.ToggleKey or Enum.KeyCode.V) then
+		isAimbotActive = not isAimbotActive
+		Config.Enabled = isAimbotActive
+		lockedCharacter = nil
+
+		if isAimbotActive then
+			local initialTarget = findBestTarget(currentHitPartName)
+			if initialTarget then
+				lockedCharacter = initialTarget.Character
+			end
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt: number)
+	camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+
+	isAimbotActive = Config.Enabled
+
+	if not isAimbotActive then
+		lockedCharacter = nil
+		return
+	end
+
+	local activePartName = selectHitPartName(dt)
+	local target: TargetCandidate? = nil
+
+	if Config.StickyAim then
+		target = getLockedTargetIfValid(activePartName)
+		if not target then
+			target = findBestTarget(activePartName)
+			if target then
+				lockedCharacter = target.Character
+			end
+		end
+	else
+		lockedCharacter = nil
+		target = findBestTarget(activePartName)
+	end
+
+	if not target then
+		return
+	end
+
+	local predictedWorldPos = computePredictedWorldPosition(target.Part, target.RootPart)
+	local currentCFrame = camera.CFrame
+	local desiredCFrame = CFrame.lookAt(currentCFrame.Position, predictedWorldPos)
+
+	local smoothness = Config.Smoothness or 0
+	if smoothness <= 0 then
+		camera.CFrame = desiredCFrame
+	else
+		local alpha = 1 - math.exp(-(1 / math.max(0.01, smoothness)) * dt * 10)
+		alpha = math.clamp(alpha, 0, 1)
+		camera.CFrame = currentCFrame:Lerp(desiredCFrame, alpha)
+	end
+end)
