@@ -1,0 +1,563 @@
+-- fully by gemini
+local env = (type(getgenv) == "function" and getgenv()) or _G
+
+if env._FreecamCleanup then
+	pcall(env._FreecamCleanup)
+end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+
+local state = {
+	enabled = false,
+	speed = 50,
+	minSpeed = 0.1,
+	mouseSens = 0.0035,
+	touchSens = 0.0045,
+	yaw = 0,
+	pitch = 0,
+	camPos = Vector3.zero,
+	savedCameraType = nil,
+	savedCameraCFrame = nil,
+	savedJumpEnabled = nil,
+	heldKeys = {},
+	moveTouch = nil,
+	lookTouch = nil,
+	touchPositions = {},
+	speedBoxVisible = false,
+}
+
+local MAX_PITCH = math.rad(89.5)
+
+local function isNum(n)
+	return type(n) == "number" and n == n and n > -math.huge and n < math.huge
+end
+
+local function isVec3(v)
+	return typeof(v) == "Vector3" and isNum(v.X) and isNum(v.Y) and isNum(v.Z)
+end
+
+local function clampSpeed(v)
+	if not isNum(v) then
+		return state.speed
+	end
+	return math.max(state.minSpeed, v)
+end
+
+local function buildCameraCFrame(pos, yaw, pitch)
+	local yawCf = CFrame.fromAxisAngle(Vector3.yAxis, yaw)
+	local rightAxis = yawCf.RightVector
+	local pitchCf = CFrame.fromAxisAngle(rightAxis, pitch)
+	return CFrame.new(pos) * (pitchCf * yawCf)
+end
+
+local function decomposeLookDirection(lookVec)
+	local x = lookVec.X
+	local y = math.clamp(lookVec.Y, -1, 1)
+	local z = lookVec.Z
+	local yaw = math.atan2(-x, -z)
+	local pitch = math.asin(y)
+	return yaw, math.clamp(pitch, -MAX_PITCH, MAX_PITCH)
+end
+
+local function getLocalHumanoid()
+	local char = localPlayer and localPlayer.Character
+	if not char then
+		return nil
+	end
+	return char:FindFirstChildOfClass("Humanoid")
+end
+
+local function setCharacterMovementSuppressed(suppressed)
+	pcall(function()
+		local humanoid = getLocalHumanoid()
+		if not humanoid then
+			return
+		end
+		if suppressed then
+			if state.savedJumpEnabled == nil then
+				state.savedJumpEnabled = humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
+			end
+			humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+			humanoid:Move(Vector3.zero, false)
+		else
+			if type(state.savedJumpEnabled) == "boolean" then
+				humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, state.savedJumpEnabled)
+				state.savedJumpEnabled = nil
+			else
+				humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			end
+		end
+	end)
+end
+
+local function getGuiParent()
+	local ok, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and coreGui then
+		local testOk = pcall(function()
+			local probe = Instance.new("Frame")
+			probe.Name = "Probe"
+			probe.Parent = coreGui
+			probe:Destroy()
+		end)
+		if testOk then
+			return coreGui
+		end
+	end
+
+	if localPlayer then
+		return localPlayer:FindFirstChildOfClass("PlayerGui") or localPlayer:WaitForChild("PlayerGui", 5)
+	end
+	return nil
+end
+
+local guiParent = getGuiParent()
+if not guiParent then
+	return
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FreecamV2Gui"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.IgnoreGuiInset = true
+gui.Parent = guiParent
+
+local toggleFrame = Instance.new("Frame")
+toggleFrame.Name = "ToggleFrame"
+toggleFrame.Size = UDim2.new(0, 154, 0, 46)
+toggleFrame.Position = UDim2.new(0, 20, 0.5, -23)
+toggleFrame.BackgroundTransparency = 1
+toggleFrame.Parent = gui
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleBtn"
+toggleBtn.Size = UDim2.new(1, -8, 1, -8)
+toggleBtn.Position = UDim2.new(0, 0, 0, 8)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
+toggleBtn.Text = ""
+toggleBtn.AutoButtonColor = false
+toggleBtn.Parent = toggleFrame
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 12)
+toggleCorner.Parent = toggleBtn
+
+local toggleGrad = Instance.new("UIGradient")
+toggleGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 35, 48)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 19, 26)),
+})
+toggleGrad.Rotation = 90
+toggleGrad.Parent = toggleBtn
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Color = Color3.fromRGB(82, 94, 120)
+toggleStroke.Thickness = 1.25
+toggleStroke.Transparency = 0.2
+toggleStroke.Parent = toggleBtn
+
+local dot = Instance.new("Frame")
+dot.Name = "Dot"
+dot.Size = UDim2.new(0, 8, 0, 8)
+dot.Position = UDim2.new(0, 13, 0.5, -4)
+dot.BackgroundColor3 = Color3.fromRGB(125, 136, 160)
+dot.BorderSizePixel = 0
+dot.ZIndex = toggleBtn.ZIndex + 1
+dot.Parent = toggleBtn
+
+local dotCorner = Instance.new("UICorner")
+dotCorner.CornerRadius = UDim.new(1, 0)
+dotCorner.Parent = dot
+
+local toggleText = Instance.new("TextLabel")
+toggleText.Name = "ToggleText"
+toggleText.Size = UDim2.new(1, -30, 1, 0)
+toggleText.Position = UDim2.new(0, 27, 0, 0)
+toggleText.BackgroundTransparency = 1
+toggleText.Text = "Freecam Off"
+toggleText.TextColor3 = Color3.fromRGB(238, 243, 252)
+toggleText.TextXAlignment = Enum.TextXAlignment.Left
+toggleText.Font = Enum.Font.GothamBold
+toggleText.TextSize = 13
+toggleText.ZIndex = toggleBtn.ZIndex + 1
+toggleText.Parent = toggleBtn
+
+local plusBtn = Instance.new("TextButton")
+plusBtn.Name = "PlusBtn"
+plusBtn.Size = UDim2.new(0, 25, 0, 25)
+plusBtn.Position = UDim2.new(1, -21, 0, -1)
+plusBtn.BackgroundColor3 = Color3.fromRGB(64, 142, 255)
+plusBtn.Text = "+"
+plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+plusBtn.Font = Enum.Font.GothamBold
+plusBtn.TextSize = 16
+plusBtn.AutoButtonColor = false
+plusBtn.ZIndex = toggleBtn.ZIndex + 3
+plusBtn.Parent = toggleFrame
+
+local plusCorner = Instance.new("UICorner")
+plusCorner.CornerRadius = UDim.new(1, 0)
+plusCorner.Parent = plusBtn
+
+local plusStroke = Instance.new("UIStroke")
+plusStroke.Color = Color3.fromRGB(15, 17, 23)
+plusStroke.Thickness = 2
+plusStroke.Parent = plusBtn
+
+local speedBoxHolder = Instance.new("Frame")
+speedBoxHolder.Name = "SpeedBoxHolder"
+speedBoxHolder.AnchorPoint = Vector2.new(0.5, 0)
+speedBoxHolder.Size = UDim2.new(0, 190, 0, 42)
+speedBoxHolder.Position = UDim2.new(0.5, 0, 0, 62)
+speedBoxHolder.BackgroundColor3 = Color3.fromRGB(19, 22, 30)
+speedBoxHolder.BackgroundTransparency = 0.05
+speedBoxHolder.Visible = false
+speedBoxHolder.ZIndex = 20
+speedBoxHolder.Parent = gui
+
+local speedHolderCorner = Instance.new("UICorner")
+speedHolderCorner.CornerRadius = UDim.new(0, 13)
+speedHolderCorner.Parent = speedBoxHolder
+
+local speedHolderStroke = Instance.new("UIStroke")
+speedHolderStroke.Color = Color3.fromRGB(86, 98, 126)
+speedHolderStroke.Thickness = 1.25
+speedHolderStroke.Transparency = 0.2
+speedHolderStroke.Parent = speedBoxHolder
+
+local speedLbl = Instance.new("TextLabel")
+speedLbl.Name = "SpeedLbl"
+speedLbl.Size = UDim2.new(0, 64, 1, 0)
+speedLbl.Position = UDim2.new(0, 12, 0, 0)
+speedLbl.BackgroundTransparency = 1
+speedLbl.Text = "SPEED"
+speedLbl.TextColor3 = Color3.fromRGB(158, 170, 196)
+speedLbl.TextXAlignment = Enum.TextXAlignment.Left
+speedLbl.Font = Enum.Font.GothamBold
+speedLbl.TextSize = 11
+speedLbl.ZIndex = 21
+speedLbl.Parent = speedBoxHolder
+
+local speedInput = Instance.new("TextBox")
+speedInput.Name = "SpeedInput"
+speedInput.Size = UDim2.new(0, 98, 0, 28)
+speedInput.Position = UDim2.new(1, -108, 0.5, -14)
+speedInput.BackgroundColor3 = Color3.fromRGB(30, 35, 48)
+speedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedInput.PlaceholderText = "Speed..."
+speedInput.PlaceholderColor3 = Color3.fromRGB(118, 128, 150)
+speedInput.Text = tostring(state.speed)
+speedInput.Font = Enum.Font.GothamBold
+speedInput.TextSize = 13
+speedInput.ClearTextOnFocus = false
+speedInput.ZIndex = 21
+speedInput.Parent = speedBoxHolder
+
+local speedInputCorner = Instance.new("UICorner")
+speedInputCorner.CornerRadius = UDim.new(0, 8)
+speedInputCorner.Parent = speedInput
+
+local speedInputStroke = Instance.new("UIStroke")
+speedInputStroke.Color = Color3.fromRGB(64, 142, 255)
+speedInputStroke.Thickness = 1.15
+speedInputStroke.Transparency = 0.25
+speedInputStroke.Parent = speedInput
+
+local function refreshUi()
+	if state.enabled then
+		toggleText.Text = "Freecam On"
+		dot.BackgroundColor3 = Color3.fromRGB(68, 224, 156)
+		toggleStroke.Color = Color3.fromRGB(72, 224, 158)
+		toggleStroke.Transparency = 0.1
+	else
+		toggleText.Text = "Freecam Off"
+		dot.BackgroundColor3 = Color3.fromRGB(125, 136, 160)
+		toggleStroke.Color = Color3.fromRGB(82, 94, 120)
+		toggleStroke.Transparency = 0.2
+	end
+
+	if state.speedBoxVisible then
+		plusBtn.Text = "-"
+		plusBtn.BackgroundColor3 = Color3.fromRGB(232, 86, 92)
+	else
+		plusBtn.Text = "+"
+		plusBtn.BackgroundColor3 = Color3.fromRGB(64, 142, 255)
+	end
+
+	if not speedInput:IsFocused() then
+		speedInput.Text = tostring(math.floor(state.speed * 100 + 0.5) / 100)
+	end
+end
+
+local function toggleSpeedBox(show)
+	state.speedBoxVisible = show
+	if show then
+		speedBoxHolder.Visible = true
+		speedBoxHolder.Position = UDim2.new(0.5, 0, 0, 52)
+		TweenService:Create(
+			speedBoxHolder,
+			TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, 0, 0, 62) }
+		):Play()
+		task.defer(function()
+			if speedInput and speedInput.Parent then
+				speedInput:CaptureFocus()
+			end
+		end)
+	else
+		speedBoxHolder.Visible = false
+	end
+	refreshUi()
+end
+
+local function applySpeedText()
+	local cleaned = string.gsub(speedInput.Text or "", "%s+", "")
+	local parsed = tonumber(cleaned)
+	if parsed then
+		state.speed = clampSpeed(parsed)
+	end
+	refreshUi()
+end
+
+local function setFreecamEnabled(active)
+	local cam = Workspace.CurrentCamera
+	if not cam or active == state.enabled then
+		refreshUi()
+		return
+	end
+
+	state.enabled = active
+	table.clear(state.heldKeys)
+	state.moveTouch = nil
+	state.lookTouch = nil
+	table.clear(state.touchPositions)
+
+	if active then
+		state.savedCameraType = cam.CameraType
+		state.savedCameraCFrame = cam.CFrame
+
+		local pos = cam.CFrame.Position
+		if isVec3(pos) then
+			state.camPos = pos
+		end
+
+		local yaw, pitch = decomposeLookDirection(cam.CFrame.LookVector)
+		state.yaw = yaw
+		state.pitch = pitch
+
+		setCharacterMovementSuppressed(true)
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame = buildCameraCFrame(state.camPos, state.yaw, state.pitch)
+	else
+		setCharacterMovementSuppressed(false)
+		cam.CameraType = state.savedCameraType or Enum.CameraType.Custom
+		if typeof(state.savedCameraCFrame) == "CFrame" then
+			cam.CFrame = state.savedCameraCFrame
+		end
+	end
+
+	refreshUi()
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+	pcall(function()
+		setFreecamEnabled(not state.enabled)
+	end)
+end)
+
+plusBtn.MouseButton1Click:Connect(function()
+	pcall(function()
+		toggleSpeedBox(not state.speedBoxVisible)
+	end)
+end)
+
+speedInput.FocusLost:Connect(function()
+	pcall(function()
+		applySpeedText()
+	end)
+end)
+
+local beganConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	pcall(function()
+		if gameProcessed then
+			return
+		end
+
+		if input.UserInputType == Enum.UserInputType.Touch then
+			local pos = input.Position
+			state.touchPositions[input] = pos
+			local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+			if not state.moveTouch and pos.X < vp.X * 0.45 then
+				state.moveTouch = input
+			elseif not state.lookTouch then
+				state.lookTouch = input
+			end
+			return
+		end
+
+		if input.KeyCode ~= Enum.KeyCode.Unknown then
+			state.heldKeys[input.KeyCode] = true
+		end
+	end)
+end)
+
+local changedConn = UserInputService.InputChanged:Connect(function(input)
+	pcall(function()
+		if not state.enabled then
+			return
+		end
+
+		if input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Delta
+			local canRotate = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+				or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+				or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+
+			if canRotate and isNum(delta.X) and isNum(delta.Y) then
+				state.yaw = state.yaw - (delta.X * state.mouseSens)
+				state.pitch = math.clamp(state.pitch - (delta.Y * state.mouseSens), -MAX_PITCH, MAX_PITCH)
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseWheel then
+			local z = input.Position.Z
+			if isNum(z) and z ~= 0 then
+				state.speed = clampSpeed(state.speed + (z * 5))
+				refreshUi()
+			end
+		elseif input.UserInputType == Enum.UserInputType.Touch then
+			local prev = state.touchPositions[input]
+			local curr = input.Position
+			state.touchPositions[input] = curr
+
+			if prev and input == state.lookTouch then
+				local dx = curr.X - prev.X
+				local dy = curr.Y - prev.Y
+				if isNum(dx) and isNum(dy) then
+					state.yaw = state.yaw - (dx * state.touchSens)
+					state.pitch = math.clamp(state.pitch - (dy * state.touchSens), -MAX_PITCH, MAX_PITCH)
+				end
+			end
+		end
+	end)
+end)
+
+local endedConn = UserInputService.InputEnded:Connect(function(input)
+	pcall(function()
+		if input.KeyCode ~= Enum.KeyCode.Unknown then
+			state.heldKeys[input.KeyCode] = nil
+		end
+		if input.UserInputType == Enum.UserInputType.Touch then
+			state.touchPositions[input] = nil
+			if input == state.moveTouch then
+				state.moveTouch = nil
+			end
+			if input == state.lookTouch then
+				state.lookTouch = nil
+			end
+		end
+	end)
+end)
+
+local stepConn = RunService.RenderStepped:Connect(function(dt)
+	pcall(function()
+		local cam = Workspace.CurrentCamera
+		if not cam or not state.enabled then
+			return
+		end
+
+		local humanoid = getLocalHumanoid()
+		if humanoid then
+			humanoid:Move(Vector3.zero, false)
+		end
+
+		local safeDt = isNum(dt) and math.clamp(dt, 0.0001, 0.1) or 0.016
+		if cam.CameraType ~= Enum.CameraType.Scriptable then
+			cam.CameraType = Enum.CameraType.Scriptable
+		end
+
+		local camCf = buildCameraCFrame(state.camPos, state.yaw, state.pitch)
+		local forward = camCf.LookVector
+		local right = camCf.RightVector
+		local up = Vector3.yAxis
+
+		local dir = Vector3.zero
+		if state.heldKeys[Enum.KeyCode.W] or state.heldKeys[Enum.KeyCode.Up] then
+			dir += forward
+		end
+		if state.heldKeys[Enum.KeyCode.S] or state.heldKeys[Enum.KeyCode.Down] then
+			dir -= forward
+		end
+		if state.heldKeys[Enum.KeyCode.D] or state.heldKeys[Enum.KeyCode.Right] then
+			dir += right
+		end
+		if state.heldKeys[Enum.KeyCode.A] or state.heldKeys[Enum.KeyCode.Left] then
+			dir -= right
+		end
+		if state.heldKeys[Enum.KeyCode.E] or state.heldKeys[Enum.KeyCode.Space] then
+			dir += up
+		end
+		if state.heldKeys[Enum.KeyCode.Q] or state.heldKeys[Enum.KeyCode.LeftControl] then
+			dir -= up
+		end
+
+		if state.moveTouch and state.touchPositions[state.moveTouch] then
+			local touchPos = state.touchPositions[state.moveTouch]
+			local vp = cam.ViewportSize
+			local originX = vp.X * 0.2
+			local originY = vp.Y * 0.72
+			local nx = math.clamp((touchPos.X - originX) / 65, -1, 1)
+			local ny = math.clamp((touchPos.Y - originY) / 65, -1, 1)
+			if math.abs(nx) > 0.12 or math.abs(ny) > 0.12 then
+				dir += (right * nx) - (forward * ny)
+			end
+		end
+
+		local moveSpeed = state.speed
+		if state.heldKeys[Enum.KeyCode.LeftShift] or state.heldKeys[Enum.KeyCode.RightShift] then
+			moveSpeed = clampSpeed(moveSpeed * 2)
+		end
+
+		if dir.Magnitude > 0.001 then
+			state.camPos += dir.Unit * moveSpeed * safeDt
+		end
+
+		if isVec3(state.camPos) then
+			cam.CFrame = buildCameraCFrame(state.camPos, state.yaw, state.pitch)
+		end
+	end)
+end)
+
+refreshUi()
+
+env._FreecamCleanup = function()
+	pcall(function()
+		setFreecamEnabled(false)
+	end)
+	if beganConn then
+		beganConn:Disconnect()
+		beganConn = nil
+	end
+	if changedConn then
+		changedConn:Disconnect()
+		changedConn = nil
+	end
+	if endedConn then
+		endedConn:Disconnect()
+		endedConn = nil
+	end
+	if stepConn then
+		stepConn:Disconnect()
+		stepConn = nil
+	end
+	if gui then
+		gui:Destroy()
+		gui = nil
+	end
+end
