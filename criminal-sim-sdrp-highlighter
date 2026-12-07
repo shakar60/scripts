@@ -8,7 +8,7 @@ local CoreGui = game:GetService("CoreGui")
 local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
-local GUI_NAME = "NpcHighlighterGui"
+local GUI_NAME = "HighlighterEspGui"
 local CONFIG_DIR = "HLESP"
 local CONFIG_PATH = CONFIG_DIR .. "/Config.json"
 local RAINBOW_STEP = 0.1
@@ -42,8 +42,8 @@ local unloaded = false
 local EngineConns = {}
 local UiConns = {}
 
-if type(env.NpcHighlighter) == "table" and type(env.NpcHighlighter.Unload) == "function" then
-	pcall(env.NpcHighlighter.Unload)
+if type(env.HighlighterESP) == "table" and type(env.HighlighterESP.Unload) == "function" then
+	pcall(env.HighlighterESP.Unload)
 end
 
 local Theme = {
@@ -75,7 +75,11 @@ local GROUPS = {
 	{Id = "Cameras", Folder = "", Label = "Cameras", Fill = Color3.fromRGB(255, 80, 160), Outline = Color3.fromRGB(255, 200, 225)},
 	{Id = "Cars", Folder = "", Label = "Cars", Fill = Color3.fromRGB(90, 255, 200), Outline = Color3.fromRGB(210, 255, 240)},
 	{Id = "Buildings", Folder = "", Label = "Buildings", Fill = Color3.fromRGB(200, 170, 130), Outline = Color3.fromRGB(240, 225, 205)},
+	{Id = "Vehicles", Folder = "Vehicles", Label = "Vehicles", Fill = Color3.fromRGB(255, 230, 120), Outline = Color3.fromRGB(255, 245, 205)},
+	{Id = "K9Dogs", Folder = "K9Dogs", Label = "K9 Dogs", Fill = Color3.fromRGB(210, 140, 80), Outline = Color3.fromRGB(240, 200, 160)},
 }
+
+local OFF_BY_DEFAULT = {Vehicles = true, Buildings = true, Cars = true, Cameras = true, Loot = true}
 
 local GROUP_IDS = {}
 local GroupOfFolder = {}
@@ -86,7 +90,7 @@ for _, g in ipairs(GROUPS) do
 	GroupOfFolder[g.Folder] = g.Id
 	GroupLabel[g.Id] = g.Label
 	GroupDefaults[g.Id] = {
-		Enabled = true,
+		Enabled = OFF_BY_DEFAULT[g.Id] ~= true,
 		FillColor = g.Fill,
 		FillTransparency = 0.6,
 		OutlineColor = g.Outline,
@@ -149,8 +153,6 @@ end
 
 do
 	local EXTRA = {
-		{Id = "Vehicles", Folder = "Vehicles", Label = "Vehicles", Fill = Color3.fromRGB(90, 200, 255), FillT = 0.5},
-		{Id = "K9Dogs", Folder = "K9Dogs", Label = "K9 Dogs", Fill = Color3.fromRGB(255, 170, 70), FillT = 0.4},
 		{Id = "Wanted", Folder = nil, Label = "Wanted", Fill = Color3.fromRGB(255, 0, 0), FillT = 0.4},
 	}
 	for _, e in ipairs(EXTRA) do
@@ -173,20 +175,26 @@ for _, id in ipairs(GROUP_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
 for _, id in ipairs(TEAM_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
 ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = "Others"
 
-local LIVING_SET = {Residents = true, Guards = true, Police = true}
+local LIVING_SET = {Residents = true, Guards = true, Police = true, K9Dogs = true}
 local LIVING_IDS, OBJECT_IDS = {}, {}
 for _, id in ipairs(GROUP_IDS) do
-	if LIVING_SET[id] then LIVING_IDS[#LIVING_IDS + 1] = id end
+	if LIVING_SET[id] and id ~= "K9Dogs" then LIVING_IDS[#LIVING_IDS + 1] = id end
 end
 for _, id in ipairs(GROUP_IDS) do
-	if not LIVING_SET[id] then OBJECT_IDS[#OBJECT_IDS + 1] = id end
+	if not LIVING_SET[id] and id ~= "K9Dogs" then OBJECT_IDS[#OBJECT_IDS + 1] = id end
+end
+
+-- Criminal Simulator stats: same groups, minus SDRP-only K9 Dogs
+local STAT_IDS = {}
+for _, id in ipairs(GROUP_IDS) do
+	if id ~= "K9Dogs" then STAT_IDS[#STAT_IDS + 1] = id end
 end
 
 local function copyGroupDefaults(id)
 	local d = GroupDefaults[id]
 	return {
 		Enabled = d.Enabled,
-		NameEsp = d.NameEsp ~= false,
+		NameEsp = d.NameEsp == true,
 		FillColor = d.FillColor,
 		FillTransparency = d.FillTransparency,
 		OutlineColor = d.OutlineColor,
@@ -219,6 +227,23 @@ for k, v in pairs(DEFAULT_GLOBAL) do Global[k] = v end
 local Groups = {}
 for _, id in ipairs(ALL_GROUP_IDS) do Groups[id] = copyGroupDefaults(id) end
 local Overrides = {}
+
+-- Proximity warning settings (shown at the top of the screen)
+local Warn = {
+	Enabled = false,
+	Groups = {},
+	Info = "Role",
+	PosX = 0,
+	PosY = 90,
+	StudsPerMeter = 1,
+	Radius = 150,
+	Template = "{name} is within {radius}m",
+	TextSize = 22,
+	Color = Color3.fromRGB(255, 220, 0),
+	Transparency = 0,
+	OutlineEnabled = true,
+	OutlineColor = Color3.new(0, 0, 0),
+}
 local uiState = {X = nil, Y = nil, W = DEFAULT_W, H = DEFAULT_H, Minimized = false}
 local FpsOn = {Enabled = false, Options = {}}
 
@@ -235,7 +260,10 @@ local MobileCfg = {
 	Size = 56,
 	Transparency = 0.2,
 	Color = Color3.fromRGB(104, 136, 255),
-	Circle = true,
+	CornerPx = 12,
+	OutlineEnabled = true,
+	OutlineTransparency = 0.5,
+	OutlineColor = Color3.fromRGB(255, 255, 255),
 	X = nil,
 	Y = nil,
 }
@@ -411,6 +439,21 @@ local function serialize()
 			NameEsp = Global.NameEsp,
 			ToggleKey = Global.ToggleKey and Global.ToggleKey.Name or "None",
 		},
+		Warning = {
+			Enabled = Warn.Enabled,
+			Groups = Warn.Groups,
+			Info = Warn.Info,
+			PosX = Warn.PosX,
+			PosY = Warn.PosY,
+			StudsPerMeter = Warn.StudsPerMeter,
+			Radius = Warn.Radius,
+			Template = Warn.Template,
+			TextSize = Warn.TextSize,
+			Color = colorToArr(Warn.Color),
+			Transparency = Warn.Transparency,
+			OutlineEnabled = Warn.OutlineEnabled,
+			OutlineColor = colorToArr(Warn.OutlineColor),
+		},
 		Groups = gs,
 		Overrides = ov,
 		Fps = {Enabled = FpsOn.Enabled, Options = FpsOn.Options},
@@ -420,7 +463,10 @@ local function serialize()
 			Size = MobileCfg.Size,
 			Transparency = MobileCfg.Transparency,
 			Color = colorToArr(MobileCfg.Color),
-			Circle = MobileCfg.Circle,
+			CornerPx = MobileCfg.CornerPx,
+			OutlineEnabled = MobileCfg.OutlineEnabled,
+			OutlineTransparency = MobileCfg.OutlineTransparency,
+			OutlineColor = colorToArr(MobileCfg.OutlineColor),
 			X = MobileCfg.X,
 			Y = MobileCfg.Y,
 		},
@@ -510,6 +556,31 @@ local function loadConfig()
 		end
 	end
 
+	if type(data.Warning) == "table" then
+		local w = data.Warning
+		if type(w.Enabled) == "boolean" then Warn.Enabled = w.Enabled end
+		if type(w.Groups) == "table" then
+			local set = {}
+			for k, v in pairs(w.Groups) do
+				if type(k) == "string" and v == true and GroupLabel[k] then set[k] = true end
+			end
+			Warn.Groups = set
+		elseif type(w.Group) == "string" and GroupLabel[w.Group] then
+			Warn.Groups = {[w.Group] = true}
+		end
+		if w.Info == "Role" or w.Info == "Name" or w.Info == "Display" then Warn.Info = w.Info end
+		if tonumber(w.PosX) then Warn.PosX = clamp(tonumber(w.PosX), -500, 1500) end
+		if tonumber(w.PosY) then Warn.PosY = clamp(tonumber(w.PosY), -500, 1500) end
+		if tonumber(w.Radius) then Warn.Radius = clamp(tonumber(w.Radius), 10, 5000) end
+		if tonumber(w.StudsPerMeter) then Warn.StudsPerMeter = clamp(tonumber(w.StudsPerMeter), 0.1, 10) end
+		if type(w.Template) == "string" and w.Template ~= "" then Warn.Template = string.sub(w.Template, 1, 120) end
+		if tonumber(w.TextSize) then Warn.TextSize = clamp(tonumber(w.TextSize), 10, 80) end
+		Warn.Color = arrToColor(w.Color) or Warn.Color
+		if tonumber(w.Transparency) then Warn.Transparency = clamp(tonumber(w.Transparency), 0, 1) end
+		if type(w.OutlineEnabled) == "boolean" then Warn.OutlineEnabled = w.OutlineEnabled end
+		Warn.OutlineColor = arrToColor(w.OutlineColor) or Warn.OutlineColor
+	end
+
 	if type(data.Fps) == "table" then
 		if type(data.Fps.Enabled) == "boolean" then FpsOn.Enabled = data.Fps.Enabled end
 		if type(data.Fps.Options) == "table" then
@@ -528,7 +599,10 @@ local function loadConfig()
 		if tonumber(m.Size) then MobileCfg.Size = clamp(tonumber(m.Size), 36, 100) end
 		if tonumber(m.Transparency) then MobileCfg.Transparency = clamp(tonumber(m.Transparency), 0, 0.9) end
 		MobileCfg.Color = arrToColor(m.Color) or MobileCfg.Color
-		if type(m.Circle) == "boolean" then MobileCfg.Circle = m.Circle end
+		if tonumber(m.CornerPx) then MobileCfg.CornerPx = clamp(tonumber(m.CornerPx), 0, 50) end
+		if type(m.OutlineEnabled) == "boolean" then MobileCfg.OutlineEnabled = m.OutlineEnabled end
+		if tonumber(m.OutlineTransparency) then MobileCfg.OutlineTransparency = clamp(tonumber(m.OutlineTransparency), 0, 0.9) end
+		MobileCfg.OutlineColor = arrToColor(m.OutlineColor) or MobileCfg.OutlineColor
 		if tonumber(m.X) and tonumber(m.Y) then
 			MobileCfg.X = tonumber(m.X)
 			MobileCfg.Y = tonumber(m.Y)
@@ -674,16 +748,25 @@ local function applyTarget(data)
 	end
 end
 
-local function addTarget(inst, group, displayName)
+local function addTarget(inst, group, displayName, extra)
 	if Targets[inst] then return end
 	if not (inst:IsA("Model") or inst:IsA("BasePart")) then return end
 	local name = displayName or inst.Name
 	local key = group .. "/" .. name
 	local hl = Instance.new("Highlight")
-	hl.Name = "NpcHighlight"
+	hl.Name = "EspHighlight"
 	hl.Adornee = inst
 	hl.Parent = inst
-	Targets[inst] = {Instance = inst, Highlight = hl, Group = group, Name = name, Key = key, InRange = true}
+	Targets[inst] = {
+		Instance = inst,
+		Highlight = hl,
+		Group = group,
+		Name = name,
+		Key = key,
+		InRange = true,
+		Role = extra and extra.Role or inst.Name,
+		Username = extra and extra.Username or inst.Name,
+	}
 
 	local set = ByKey[key]
 	if not set then
@@ -782,6 +865,7 @@ function WantedCfg.get(plr)
 	return tonumber(plr:GetAttribute("WantedLevel")) or 0
 end
 
+local RetryTries = {}
 local function sdrpRefresh(plr)
 	if plr == LocalPlayer then return end
 	local want = plr.Character
@@ -797,9 +881,23 @@ local function sdrpRefresh(plr)
 	PlayerChar[plr] = nil
 	if want and group and want.Parent then
 		local name = plr.DisplayName ~= "" and plr.DisplayName or plr.Name
-		addTarget(want, group, name)
+		local teamName = plr.Team and plr.Team.Name or "Civilian"
+		local roleText = level > 0 and ("Wanted " .. teamName) or teamName
+		addTarget(want, group, name, {
+			Role = roleText,
+			Username = plr.Name,
+		})
 		PlayerChar[plr] = want
+	elseif want and group then
+		local tries = (RetryTries[plr] or 0) + 1
+		if tries <= 20 then
+			RetryTries[plr] = tries
+			task.delay(0.1, function()
+				if plr.Parent and plr.Character == want then sdrpRefresh(plr) end
+			end)
+		end
 	end
+	if PlayerChar[plr] then RetryTries[plr] = nil end
 end
 
 local function sdrpWatchPlayer(plr)
@@ -849,6 +947,15 @@ local function setGroup(id, key, value)
 	local g = Groups[id]
 	if g[key] == value then return end
 	g[key] = value
+	if key == "Enabled" and value == true then
+		-- Turning a group on also clears per-item "off" overrides in it
+		local prefix = id .. "/"
+		for okey, o in pairs(Overrides) do
+			if o.Enabled == false and string.sub(okey, 1, #prefix) == prefix then
+				o.Enabled = nil
+			end
+		end
+	end
 	markAll()
 	scheduleSave()
 end
@@ -862,6 +969,12 @@ local function setOverride(key, field, value)
 	if o[field] == value then return end
 	o[field] = value
 	markKey(key)
+	scheduleSave()
+end
+
+local function setWarn(key, value)
+	if Warn[key] == value then return end
+	Warn[key] = value
 	scheduleSave()
 end
 
@@ -2105,7 +2218,7 @@ local statsCard = makeCard(pageNPC, "Live stats", nil, true)
 local statTotalRow = makeInfoRow(statsCard, "Total highlighted", "0")
 makeDivider(statsCard)
 local statRows = {}
-for _, id in ipairs(GROUP_IDS) do
+for _, id in ipairs(STAT_IDS) do
 	local row = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundTransparency = 1,
@@ -2195,6 +2308,50 @@ local sdrpStatRows = {}
 local sdrpStatTotal
 local lastSdrpStats = ""
 
+local function makeMultiGrid(parent, options, isOn, onToggle)
+	local cols = 3
+	local rows = math.ceil(#options / cols)
+	local holder = New("Frame", {
+		Size = UDim2.new(1, 0, 0, rows * 34),
+		BackgroundTransparency = 1,
+		LayoutOrder = nextOrder(parent),
+		Parent = parent,
+	})
+	local buttons = {}
+	local function paint()
+		for _, opt in ipairs(options) do
+			local on = isOn(opt.Id)
+			play(buttons[opt.Id], TI_FAST, {
+				BackgroundColor3 = on and Theme.Accent or Theme.Input,
+				TextColor3 = on and Theme.White or Theme.Muted,
+			})
+		end
+	end
+	for i, opt in ipairs(options) do
+		local col = (i - 1) % cols
+		local row = math.floor((i - 1) / cols)
+		local b = New("TextButton", {
+			Size = UDim2.new(1 / cols, -6, 0, 28),
+			Position = UDim2.new(col / cols, 3, 0, row * 34),
+			BackgroundColor3 = Theme.Input,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = opt.Label,
+			Font = FONT_BOLD,
+			TextSize = 10,
+			TextColor3 = Theme.Muted,
+			Parent = holder,
+		}, {Corner(7)})
+		buttons[opt.Id] = b
+		b.MouseButton1Click:Connect(function()
+			onToggle(opt.Id)
+			paint()
+		end)
+	end
+	paint()
+	return paint
+end
+
 local function makeChoiceGrid(parent, options, initial, onChange)
 	local cols = 3
 	local rows = math.ceil(#options / cols)
@@ -2239,7 +2396,96 @@ local function makeChoiceGrid(parent, options, initial, onChange)
 		end)
 	end
 	paint()
+	return function(id)
+		current = id
+		paint()
+	end
 end
+
+local warnCard = makeCard(pageESP, "Proximity warning", "Shows a message at the top of the screen when a chosen team or NPC is close to you.", true)
+addRender(makeToggle(warnCard, "Enable warning",
+	function() return Warn.Enabled end,
+	function(v) setWarn("Enabled", v) end))
+local WARN_MODE = (CreatorProfile and CreatorProfile.Tabs and CreatorProfile.Tabs[1]) or "Default"
+local function toggleWarnGroup(id)
+	local set = Warn.Groups
+	if set[id] then set[id] = nil else set[id] = true end
+	scheduleSave()
+end
+local function isWarnGroup(id) return Warn.Groups[id] == true end
+
+makeSubtitle(warnCard, "Watch for (select several)")
+if WARN_MODE == "Criminal Simulator" then
+	makeSubtitle(warnCard, "Living")
+	makeMultiGrid(warnCard, groupOptions(LIVING_IDS), isWarnGroup, toggleWarnGroup)
+	makeSubtitle(warnCard, "Objects")
+	makeMultiGrid(warnCard, groupOptions(OBJECT_IDS), isWarnGroup, toggleWarnGroup)
+elseif WARN_MODE == "SDRP" then
+	local warnLivingOpts = groupOptions(TEAM_IDS)
+	warnLivingOpts[#warnLivingOpts + 1] = {Id = "K9Dogs", Label = GroupLabel.K9Dogs}
+	makeSubtitle(warnCard, "Living")
+	makeMultiGrid(warnCard, warnLivingOpts, isWarnGroup, toggleWarnGroup)
+	makeSubtitle(warnCard, "Objects")
+	makeMultiGrid(warnCard, {{Id = "Vehicles", Label = GroupLabel.Vehicles}}, isWarnGroup, toggleWarnGroup)
+else
+	makeSubtitle(warnCard, "Universal")
+	makeMultiGrid(warnCard, {{Id = "Others", Label = "Everyone"}}, isWarnGroup, toggleWarnGroup)
+end
+makeDivider(warnCard)
+makeSubtitle(warnCard, "Show as")
+makeChoiceGrid(warnCard, {
+	{Id = "Role", Label = "Role / Team"},
+	{Id = "Name", Label = "Username"},
+	{Id = "Display", Label = "Display name"},
+}, Warn.Info, function(id) setWarn("Info", id) end)
+addRender(makeSlider(warnCard, "Position X (px)", -500, 1500, 0,
+	function() return Warn.PosX end,
+	function(v) setWarn("PosX", v) end))
+addRender(makeSlider(warnCard, "Position Y (px)", -500, 1500, 0,
+	function() return Warn.PosY end,
+	function(v) setWarn("PosY", v) end))
+makeDivider(warnCard)
+addRender(makeSlider(warnCard, "Radius (m)", 10, 5000, 0,
+	function() return Warn.Radius end,
+	function(v) setWarn("Radius", v) end))
+addRender(makeSlider(warnCard, "Text size", 10, 80, 0,
+	function() return Warn.TextSize end,
+	function(v) setWarn("TextSize", v) end))
+addRender(makeSlider(warnCard, "Transparency", 0, 1, 2,
+	function() return Warn.Transparency end,
+	function(v) setWarn("Transparency", v) end))
+addRender(makeColorRow(warnCard, "Text color",
+	function() return Warn.Color end,
+	function(c) setWarn("Color", quantize(c)) end))
+addRender(makeToggle(warnCard, "Outline",
+	function() return Warn.OutlineEnabled end,
+	function(v) setWarn("OutlineEnabled", v) end))
+addRender(makeColorRow(warnCard, "Outline color",
+	function() return Warn.OutlineColor end,
+	function(c) setWarn("OutlineColor", quantize(c)) end))
+makeDivider(warnCard)
+makeSubtitle(warnCard, "Message  ({name}, {radius}, {distance})")
+local warnBox = New("TextBox", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = Theme.Input,
+	BorderSizePixel = 0,
+	ClearTextOnFocus = false,
+	Font = FONT_MED,
+	TextSize = 12,
+	TextColor3 = Theme.White,
+	PlaceholderText = "{name} is within {radius}m",
+	PlaceholderColor3 = Theme.Muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = Warn.Template,
+	LayoutOrder = nextOrder(warnCard),
+	Parent = warnCard,
+}, {Corner(7), Pad(8, 0, 8, 0)})
+warnBox.FocusLost:Connect(function()
+	local t = warnBox.Text
+	if t == "" then t = "{name} is within {radius}m" end
+	setWarn("Template", t)
+	warnBox.Text = t
+end)
 
 local sdrpMasterCard = makeCard(pageSdrp, "Player highlights", "Highlights real players by team. Only players on a listed team are highlighted.")
 addRender(makeToggle(sdrpMasterCard, "Enable player highlights",
@@ -2247,13 +2493,25 @@ addRender(makeToggle(sdrpMasterCard, "Enable player highlights",
 	function(v) setGlobal("SdrpEnabled", v) end))
 
 local teamCard = makeCard(pageSdrp, "Team")
-local teamOptions = {}
-for _, id in ipairs(TEAM_IDS) do teamOptions[#teamOptions + 1] = {Id = id, Label = GroupLabel[id]} end
-makeChoiceGrid(teamCard, teamOptions, sdrpTeam, function(id)
+local sdrpLivingOpts = groupOptions(TEAM_IDS)
+sdrpLivingOpts[#sdrpLivingOpts + 1] = {Id = "K9Dogs", Label = GroupLabel.K9Dogs}
+local sdrpObjectOpts = {{Id = "Vehicles", Label = GroupLabel.Vehicles}}
+local setLivingSel, setObjSel
+local function onSdrpPick(id)
 	sdrpTeam = id
 	sdrpSelect(nil)
 	namesDirty = true
 	refreshAll()
+end
+makeSubtitle(teamCard, "Living")
+setLivingSel = makeChoiceGrid(teamCard, sdrpLivingOpts, sdrpTeam, function(id)
+	setObjSel(nil)
+	onSdrpPick(id)
+end)
+makeSubtitle(teamCard, "Objects")
+setObjSel = makeChoiceGrid(teamCard, sdrpObjectOpts, sdrpTeam, function(id)
+	setLivingSel(nil)
+	onSdrpPick(id)
 end)
 
 local sdrpListCard = makeCard(pageSdrp, "Players", "Players with the same name on this team are grouped with a count.")
@@ -2700,6 +2958,7 @@ makeButton(fpsCard, "Reset FPS options to default", function()
 end)
 
 local mobileCorner = Corner(12)
+local mobileStroke = Stroke(Theme.White, 1.2, 0.5)
 local mobileBtn = New("TextButton", {
 	Name = "MobileToggle",
 	Size = UDim2.fromOffset(MobileCfg.Size, MobileCfg.Size),
@@ -2713,7 +2972,7 @@ local mobileBtn = New("TextButton", {
 	TextColor3 = Theme.White,
 	ZIndex = 50,
 	Parent = Gui,
-}, {mobileCorner, Stroke(Theme.White, 1.2, 0.5)})
+}, {mobileCorner, mobileStroke})
 
 local function clampMobile(x, y)
 	local vp = viewportSize()
@@ -2728,7 +2987,10 @@ local function applyMobileStyle()
 	mobileBtn.BackgroundTransparency = MobileCfg.Transparency
 	mobileBtn.Text = MobileCfg.Text
 	mobileBtn.TextSize = math.floor(s * 0.3)
-	mobileCorner.CornerRadius = MobileCfg.Circle and UDim.new(0.5, 0) or UDim.new(0, 12)
+	mobileCorner.CornerRadius = UDim.new(0, MobileCfg.CornerPx)
+	mobileStroke.Enabled = MobileCfg.OutlineEnabled
+	mobileStroke.Transparency = MobileCfg.OutlineTransparency
+	mobileStroke.Color = MobileCfg.OutlineColor
 	mobileBtn.Visible = MobileCfg.Enabled
 	if MobileCfg.X == nil or MobileCfg.Y == nil then
 		local vp = viewportSize()
@@ -2824,10 +3086,32 @@ addRender(makeColorRow(mobileCard, "Button color",
 		applyMobileStyle()
 		scheduleSave()
 	end))
-addRender(makeToggle(mobileCard, "Circle shape",
-	function() return MobileCfg.Circle end,
+addRender(makeSlider(mobileCard, "Corner roundness (px)", 0, 50, 0,
+	function() return MobileCfg.CornerPx end,
 	function(v)
-		MobileCfg.Circle = v
+		MobileCfg.CornerPx = v
+		applyMobileStyle()
+		scheduleSave()
+	end))
+makeDivider(mobileCard)
+addRender(makeToggle(mobileCard, "Outline",
+	function() return MobileCfg.OutlineEnabled end,
+	function(v)
+		MobileCfg.OutlineEnabled = v
+		applyMobileStyle()
+		scheduleSave()
+	end))
+addRender(makeSlider(mobileCard, "Outline transparency", 0, 0.9, 2,
+	function() return MobileCfg.OutlineTransparency end,
+	function(v)
+		MobileCfg.OutlineTransparency = v
+		applyMobileStyle()
+		scheduleSave()
+	end))
+addRender(makeColorRow(mobileCard, "Outline color",
+	function() return MobileCfg.OutlineColor end,
+	function(c)
+		MobileCfg.OutlineColor = quantize(c)
 		applyMobileStyle()
 		scheduleSave()
 	end))
@@ -2846,17 +3130,27 @@ makeButton(panelCard, "Unload script (stop everything)", function()
 	api.Unload()
 end)
 
+-- Diagnostic: prints what the highlighter found (check the console, press F9)
+task.delay(5, function()
+	if unloaded then return end
+	print("[HLESP] mode=" .. tostring(CreatorName) .. " global.Enabled=" .. tostring(Global.Enabled) .. " sdrp=" .. tostring(Global.SdrpEnabled))
+	for _, id in ipairs(ALL_GROUP_IDS) do
+		local g = Groups[id]
+		print(string.format("[HLESP] %s count=%d enabled=%s", id, GroupCounts[id] or 0, tostring(g and g.Enabled)))
+	end
+end)
+
 local lastStats = ""
 local function updateStats()
 	local parts = {tostring(totalTargets)}
-	for _, id in ipairs(GROUP_IDS) do
+	for _, id in ipairs(STAT_IDS) do
 		parts[#parts + 1] = tostring(GroupCounts[id] or 0) .. colorToHex(Groups[id].FillColor)
 	end
 	local s = table.concat(parts, "|")
 	if s == lastStats then return end
 	lastStats = s
 	statTotalRow.Value.Text = tostring(totalTargets)
-	for _, id in ipairs(GROUP_IDS) do
+	for _, id in ipairs(STAT_IDS) do
 		local count = GroupCounts[id] or 0
 		local row = statRows[id]
 		row.Value.Text = tostring(count)
@@ -3024,17 +3318,188 @@ local function unload()
 		saveDirty = false
 		saveNow()
 	end
-	if env.NpcHighlighter == api then env.NpcHighlighter = nil end
+	if env.HighlighterESP == api then env.HighlighterESP = nil end
 end
 
 api.CloseGui = closeGui
 api.Unload = unload
 api.IsDestroyed = function() return unloaded end
 api.SetEnabled = function(v) setGlobal("Enabled", v and true or false) end
-env.NpcHighlighter = api
+env.HighlighterESP = api
+
+local WarnLabel = nil
+local lastWarn = 0
+local WARN_STEP = 0.1
+
+local function ensureWarnLabel()
+	if WarnLabel then return WarnLabel end
+	WarnLabel = New("TextLabel", {
+		Name = "ProximityWarning",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 90),
+		Size = UDim2.fromOffset(900, 160),
+		BackgroundTransparency = 1,
+		Font = FONT_BOLD,
+		TextWrapped = true,
+		RichText = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Visible = false,
+		ZIndex = 50,
+		Parent = Gui,
+	})
+	return WarnLabel
+end
+
+local function warnNameText(data)
+	if Warn.Info == "Role" then return data.Role or data.Name end
+	if Warn.Info == "Name" then return data.Username or data.Name end
+	return data.Name
+end
+
+-- Factors from meters. A unit typed after {radius} or {distance} converts the number.
+local UNIT_FACTORS = {
+	m = 1, meter = 1, meters = 1,
+	cm = 100,
+	km = 0.001, kilometer = 0.001, kilometers = 0.001,
+	ft = 3.28084, feet = 3.28084,
+	yd = 1.09361, yard = 1.09361, yards = 1.09361,
+	mi = 0.000621371, mile = 0.000621371, miles = 0.000621371,
+}
+
+local function fmtNum(v)
+	local s
+	if v >= 100 then
+		s = string.format("%.0f", v)
+	elseif v >= 10 then
+		s = string.format("%.1f", v)
+	else
+		s = string.format("%.2f", v)
+	end
+	if string.find(s, "%.") then
+		s = string.gsub(s, "0+$", "")
+		s = string.gsub(s, "%.$", "")
+	end
+	return s
+end
+
+local function renderWarn(template, name, distMeters)
+	local out = string.gsub(template, "{name}", function() return name end)
+	out = string.gsub(out, "{(%a+)}(%s*)(%a*)", function(key, space, unit)
+		local value
+		if key == "radius" then
+			value = Warn.Radius
+		elseif key == "distance" then
+			value = distMeters
+		else
+			return nil
+		end
+		local factor = UNIT_FACTORS[string.lower(unit)] or 1
+		return fmtNum(value * factor) .. space .. unit
+	end)
+	return out
+end
+
+local MAX_WARN_LINES = 8
+local MAX_NAMES_PER_LINE = 6
+
+local function xmlEscape(s)
+	local out = string.gsub(s, "&", "&amp;")
+	out = string.gsub(out, "<", "&lt;")
+	out = string.gsub(out, ">", "&gt;")
+	return out
+end
+
+-- Colors the text with a team's color (rich text)
+local function colorTag(color, text)
+	local r = math.floor(color.R * 255 + 0.5)
+	local g = math.floor(color.G * 255 + 0.5)
+	local b = math.floor(color.B * 255 + 0.5)
+	return string.format('<font color="rgb(%d,%d,%d)">%s</font>', r, g, b, text)
+end
+
+local function updateWarning()
+	local label = ensureWarnLabel()
+	local char = LocalPlayer.Character
+	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
+	local matches = {}
+	if Warn.Enabled and root and next(Warn.Groups) ~= nil then
+		local origin = root.Position
+		for _, data in pairs(Targets) do
+			local inst = data.Instance
+			if Warn.Groups[data.Group] and inst.Parent then
+				local pos = inst:IsA("Model") and inst:GetPivot().Position or inst.Position
+				local d = (pos - origin).Magnitude / Warn.StudsPerMeter
+				if d <= Warn.Radius then
+					matches[#matches + 1] = {data = data, d = d}
+				end
+			end
+		end
+	end
+	if #matches == 0 then
+		label.Visible = false
+		return
+	end
+	table.sort(matches, function(a, b) return a.d < b.d end)
+
+	-- Group matches: same team (and same role when showing roles) become one line
+	local buckets, byKey = {}, {}
+	for _, m in ipairs(matches) do
+		local data = m.data
+		local role = data.Role or data.Name
+		local key = data.Group
+		if Warn.Info == "Role" then key = key .. "\0" .. role end
+		local b = byKey[key]
+		if not b then
+			b = {group = data.Group, role = role, names = {}, count = 0, d = m.d}
+			byKey[key] = b
+			buckets[#buckets + 1] = b
+		end
+		b.count = b.count + 1
+		if Warn.Info ~= "Role" and #b.names < MAX_NAMES_PER_LINE then
+			b.names[#b.names + 1] = warnNameText(data)
+		end
+	end
+
+	local lines = {}
+	local shown = math.min(#buckets, MAX_WARN_LINES)
+	for i = 1, shown do
+		local b = buckets[i]
+		local g = Groups[b.group]
+		local color = g and g.FillColor or Warn.Color
+		local text
+		if Warn.Info == "Role" then
+			text = xmlEscape(b.role)
+			if b.count > 1 then text = text .. " " .. b.count .. "x" end
+		else
+			text = table.concat(b.names, ", ")
+			if b.count > #b.names then text = text .. " +" .. (b.count - #b.names) end
+			text = xmlEscape(text)
+		end
+		lines[i] = renderWarn(Warn.Template, colorTag(color, text), b.d)
+	end
+	if #buckets > shown then
+		lines[#lines + 1] = "+" .. (#buckets - shown) .. " more"
+	end
+
+	label.RichText = true
+	label.Text = table.concat(lines, "\n")
+	label.Position = UDim2.new(0.5, Warn.PosX, 0, Warn.PosY)
+	label.TextSize = Warn.TextSize
+	label.TextColor3 = Warn.Color
+	label.TextTransparency = Warn.Transparency
+	label.TextStrokeTransparency = Warn.OutlineEnabled and 0 or 1
+	label.TextStrokeColor3 = Warn.OutlineColor
+	label.Visible = true
+end
 
 trackEngine(RunService.Heartbeat:Connect(function()
 	local now = os.clock()
+	if now - lastWarn >= WARN_STEP then
+		lastWarn = now
+		local okW, errW = pcall(updateWarning)
+		if not okW then warn("[HLESP] warning error: " .. tostring(errW)) end
+	end
 	if Global.Rainbow and now - lastRainbow >= RAINBOW_STEP then
 		lastRainbow = now
 		rainbowColor = Color3.fromHSV((now * 0.12) % 1, 0.85, 1)
@@ -3048,16 +3513,19 @@ trackEngine(RunService.Heartbeat:Connect(function()
 		updateRange()
 	end
 
-	flush()
+	local okF, errF = pcall(flush)
+	if not okF then warn("[HLESP] flush error: " .. tostring(errF)) end
 
 	if guiAlive then
 		if namesDirty then
 			namesDirty = false
-			reconcileList()
-			reconcileSdrp()
+			local okL, errL = pcall(reconcileList)
+			if not okL then warn("[HLESP] list error: " .. tostring(errL)) end
+			local okS, errS = pcall(reconcileSdrp)
+			if not okS then warn("[HLESP] sdrp list error: " .. tostring(errS)) end
 		end
-		updateStats()
-		updateSdrpStats()
+		pcall(updateStats)
+		pcall(updateSdrpStats)
 	end
 end))
 
