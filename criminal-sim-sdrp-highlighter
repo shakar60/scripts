@@ -9,7 +9,7 @@ local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 local GUI_NAME = "NpcHighlighterGui"
-local CONFIG_DIR = "NpcHighlighter"
+local CONFIG_DIR = "HLESP"
 local CONFIG_PATH = CONFIG_DIR .. "/Config.json"
 local RAINBOW_STEP = 0.1
 local RANGE_STEP = 0.2
