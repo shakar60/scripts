@@ -1,4 +1,4 @@
--- fully made by claude but credits to me for prompts 🤑
+-- fully made with claude and credits to shakar for prompts & finding paths
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -17,7 +17,23 @@ local MIN_W, MIN_H = 280, 360
 local MAX_W, MAX_H = 560, 820
 local DEFAULT_W, DEFAULT_H = 310, 480
 local HEADER_H = 52
-local TITLE_TEXT = "Criminal Simulator/SDRP • Highlighter ESP"
+
+local GameInfo = {}
+if type(loadstring) == "function" then
+	local okLoad, res = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/XORAWasBanned/Roblox/refs/heads/main/Scripts/Utilities/Others/Game%20Information%20Fetcher.luau"))()
+	end)
+	if okLoad and type(res) == "table" then GameInfo = res end
+end
+local CreatorName = GameInfo.Creator and GameInfo.Creator.Name or ""
+local GameName = GameInfo.Name or tostring(game.PlaceId)
+
+local CREATOR_PROFILES = {
+	["Pigged Out Studios"] = {Tabs = {"Criminal Simulator"}},
+	["San Diego Community"] = {Tabs = {"SDRP"}},
+}
+local CreatorProfile = CREATOR_PROFILES[CreatorName]
+local TITLE_TEXT = CreatorProfile and GameName or "Highlighter ESP"
 
 local env = (type(getgenv) == "function" and getgenv()) or _G
 local api = {_destroyed = false}
@@ -53,7 +69,12 @@ local TI_FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.
 local GROUPS = {
 	{Id = "Residents", Folder = "Npcs", Label = "Residents", Fill = Color3.fromRGB(80, 220, 120), Outline = Color3.fromRGB(200, 255, 215)},
 	{Id = "Guards", Folder = "Guards", Label = "Guards", Fill = Color3.fromRGB(150, 150, 158), Outline = Color3.fromRGB(225, 225, 232)},
-	{Id = "Police", Folder = "Police", Label = "Police", Fill = Color3.fromRGB(235, 60, 60), Outline = Color3.fromRGB(255, 200, 200)},
+	{Id = "Police", Folder = "Police", Label = "Police", Fill = Color3.fromRGB(60, 130, 255), Outline = Color3.fromRGB(200, 220, 255)},
+	{Id = "Safes", Folder = "", Label = "Safes", Fill = Color3.fromRGB(255, 190, 60), Outline = Color3.fromRGB(255, 235, 190)},
+	{Id = "Loot", Folder = "Loot", Label = "Loot", Fill = Color3.fromRGB(180, 120, 255), Outline = Color3.fromRGB(230, 210, 255)},
+	{Id = "Cameras", Folder = "", Label = "Cameras", Fill = Color3.fromRGB(255, 80, 160), Outline = Color3.fromRGB(255, 200, 225)},
+	{Id = "Cars", Folder = "", Label = "Cars", Fill = Color3.fromRGB(90, 255, 200), Outline = Color3.fromRGB(210, 255, 240)},
+	{Id = "Buildings", Folder = "", Label = "Buildings", Fill = Color3.fromRGB(200, 170, 130), Outline = Color3.fromRGB(240, 225, 205)},
 }
 
 local GROUP_IDS = {}
@@ -100,9 +121,45 @@ for _, t in ipairs(TEAMS) do
 		OutlineTransparency = 0,
 	}
 end
+
+do
+	local NPC_ID = "NPCs"
+	GroupOfFolder["NPCs"] = NPC_ID
+	GroupLabel[NPC_ID] = "NPCs"
+	GroupDefaults[NPC_ID] = {
+		Enabled = true,
+		FillColor = Color3.fromRGB(120, 200, 255),
+		FillTransparency = 0.4,
+		OutlineColor = Color3.new(1, 1, 1),
+		OutlineTransparency = 0,
+	}
+	TEAM_IDS[#TEAM_IDS + 1] = NPC_ID
+	TeamSet[NPC_ID] = true
+
+	local OTHERS_ID = "Others"
+	GroupLabel[OTHERS_ID] = "Others"
+	GroupDefaults[OTHERS_ID] = {
+		Enabled = false,
+		FillColor = Color3.fromRGB(255, 255, 255),
+		FillTransparency = 0.4,
+		OutlineColor = Color3.new(1, 1, 1),
+		OutlineTransparency = 0,
+	}
+end
+
 local ALL_GROUP_IDS = {}
 for _, id in ipairs(GROUP_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
 for _, id in ipairs(TEAM_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
+ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = "Others"
+
+local LIVING_SET = {Residents = true, Guards = true, Police = true}
+local LIVING_IDS, OBJECT_IDS = {}, {}
+for _, id in ipairs(GROUP_IDS) do
+	if LIVING_SET[id] then LIVING_IDS[#LIVING_IDS + 1] = id end
+end
+for _, id in ipairs(GROUP_IDS) do
+	if not LIVING_SET[id] then OBJECT_IDS[#OBJECT_IDS + 1] = id end
+end
 
 local function copyGroupDefaults(id)
 	local d = GroupDefaults[id]
@@ -217,13 +274,27 @@ local function viewportSize()
 	return cam and cam.ViewportSize or Vector2.new(1920, 1080)
 end
 
+local TEXT_CLASSES = {TextLabel = true, TextButton = true, TextBox = true}
 local function New(class, props, children)
 	local obj = Instance.new(class)
 	local parent = nil
+	local textMax = nil
+	if TEXT_CLASSES[class] and props and props.TextSize then
+		textMax = props.TextSize
+		props.TextSize = nil
+	end
 	if props then
 		for k, v in pairs(props) do
 			if k == "Parent" then parent = v else obj[k] = v end
 		end
+	end
+	if textMax then
+		obj.TextScaled = true
+		if class ~= "TextBox" then obj.TextWrapped = true end
+		local sc = Instance.new("UITextSizeConstraint")
+		sc.MaxTextSize = textMax
+		sc.MinTextSize = math.max(6, math.floor(textMax * 0.6))
+		sc.Parent = obj
 	end
 	if children then
 		for _, child in ipairs(children) do child.Parent = obj end
@@ -515,7 +586,13 @@ local function applyTarget(data)
 	setIfChanged(hl, "FillColor", r.FillColor)
 	setIfChanged(hl, "FillTransparency", r.FillTransparency)
 	setIfChanged(hl, "OutlineColor", r.OutlineColor)
-	setIfChanged(hl, "OutlineTransparency", Global.OutlineEnabled and r.OutlineTransparency or 1)
+	local outlineOn = Global.OutlineEnabled == true
+	local outlineT = 1
+	if outlineOn then outlineT = r.OutlineTransparency end
+	setIfChanged(hl, "OutlineTransparency", outlineT)
+	if not outlineOn then
+		setIfChanged(hl, "OutlineColor", r.FillColor)
+	end
 	setIfChanged(hl, "DepthMode", Global.AlwaysOnTop and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded)
 end
 
@@ -609,7 +686,8 @@ end
 
 local function teamGroupFor(plr)
 	local t = plr.Team
-	return t and TeamByLower[string.lower(t.Name)] or nil
+	if not t then return "Others" end
+	return TeamByLower[string.lower(t.Name)] or "Others"
 end
 
 local PlayerChar = {}
@@ -985,7 +1063,7 @@ local function makeSubtitle(parent, text)
 	})
 end
 
-local function makeCard(parent, title, desc)
+local function makeCard(parent, title, desc, collapsible)
 	local card = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -1022,6 +1100,35 @@ local function makeCard(parent, title, desc)
 		Parent = head,
 	})
 	makeDivider(card)
+	if collapsible ~= false then
+		local arrow = Label({
+			Text = "-",
+			Font = FONT_BOLD,
+			TextSize = 12,
+			TextColor3 = Theme.Muted,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 0, 0, 0),
+			Size = UDim2.fromOffset(18, 18),
+			Parent = head,
+		})
+		local open = true
+		local hit = New("TextButton", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			ZIndex = 3,
+			Parent = head,
+		})
+		hit.MouseButton1Click:Connect(function()
+			open = not open
+			arrow.Text = open and "-" or "+"
+			for _, ch in ipairs(card:GetChildren()) do
+				if ch ~= head and ch:IsA("GuiObject") then ch.Visible = open end
+			end
+		end)
+	end
 	if desc then
 		Label({
 			Text = desc,
@@ -1171,7 +1278,7 @@ local function makeColorRow(parent, text, getColor, setColor)
 		Parent = head,
 	}, {Corner(5), Stroke(Theme.White, 1, 0.6)})
 	local arrow = Label({
-		Text = "▾",
+		Text = "+",
 		Font = FONT_BOLD,
 		TextSize = 12,
 		TextColor3 = Theme.Muted,
@@ -1248,7 +1355,7 @@ local function makeColorRow(parent, text, getColor, setColor)
 
 	head.MouseButton1Click:Connect(function()
 		body.Visible = not body.Visible
-		arrow.Text = body.Visible and "▴" or "▾"
+		arrow.Text = body.Visible and "-" or "+"
 	end)
 
 	render()
@@ -1363,7 +1470,7 @@ local function makeSegment(parent, options, initial, onChange)
 	end
 
 	paint()
-	return {Set = function(id) current = id; paint() end}
+	return {Set = function(id) current = id; paint() end, Holder = holder}
 end
 
 local function makeInfoRow(parent, text, valueText)
@@ -1419,10 +1526,18 @@ Label({
 	Parent = header,
 })
 Label({
-	Text = "Residents · Guards · Police",
+	Text = "Players · Residents · Guards · Police · & More ESP",
 	TextSize = 10,
 	TextColor3 = Theme.Muted,
-	Position = UDim2.fromOffset(32, 28),
+	Position = UDim2.fromOffset(32, 24),
+	Size = UDim2.new(1, -96, 0, 14),
+	Parent = header,
+})
+Label({
+	Text = "San Diego Roleplay & Criminal Simulator Support",
+	TextSize = 10,
+	TextColor3 = Theme.Muted,
+	Position = UDim2.fromOffset(32, 34),
 	Size = UDim2.new(1, -96, 0, 14),
 	Parent = header,
 })
@@ -1473,7 +1588,7 @@ local tabBar = New("Frame", {
 }, {Corner(10)})
 
 local tabButtons = {}
-local tabNames = {"ESP", "NPCs", "SDRP", "Settings"}
+local tabNames = {"ESP", "Criminal Simulator", "SDRP", "Settings"}
 for i, name in ipairs(tabNames) do
 	tabButtons[i] = New("TextButton", {
 		Size = UDim2.new(1 / #tabNames, -4, 1, -4),
@@ -1483,10 +1598,11 @@ for i, name in ipairs(tabNames) do
 		AutoButtonColor = false,
 		Text = name,
 		Font = FONT_BOLD,
-		TextSize = 11,
+		TextScaled = true,
+		TextWrapped = true,
 		TextColor3 = Theme.Muted,
 		Parent = tabBar,
-	}, {Corner(8)})
+	}, {Corner(8), New("UITextSizeConstraint", {MaxTextSize = 11, MinTextSize = 7})})
 end
 
 local pagesHolder = New("Frame", {
@@ -1539,6 +1655,7 @@ for i, b in ipairs(tabButtons) do
 	b.MouseButton1Click:Connect(function() setTab(i) end)
 end
 
+
 local highlightCard = makeCard(pageESP, "Highlights", "Master switches for every highlight.")
 addRender(makeToggle(highlightCard, "Enable highlights",
 	function() return Global.Enabled end,
@@ -1558,6 +1675,34 @@ addRender(makeSlider(rangeCard, "Max distance", 0, 5000, 0,
 	function() return Global.MaxDistance end,
 	function(v) setGlobal("MaxDistance", v) end))
 
+local othersCard = makeCard(pageESP, "Universal Highlighter", "Highlights every player, including anyone not on a listed team.")
+addRender(makeToggle(othersCard, "Enabled for other teams",
+	function() return Groups.Others.Enabled end,
+	function(v) setGroup("Others", "Enabled", v) end))
+makeDivider(othersCard)
+makeSubtitle(othersCard, "Fill")
+addRender(makeColorRow(othersCard, "Fill color",
+	function() return Groups.Others.FillColor end,
+	function(c) setGroup("Others", "FillColor", quantize(c)) end))
+addRender(makeSlider(othersCard, "Fill transparency", 0, 1, 2,
+	function() return Groups.Others.FillTransparency end,
+	function(v) setGroup("Others", "FillTransparency", v) end))
+makeDivider(othersCard)
+makeSubtitle(othersCard, "Outline")
+addRender(makeColorRow(othersCard, "Outline color",
+	function() return Groups.Others.OutlineColor end,
+	function(c) setGroup("Others", "OutlineColor", quantize(c)) end))
+addRender(makeSlider(othersCard, "Outline transparency", 0, 1, 2,
+	function() return Groups.Others.OutlineTransparency end,
+	function(v) setGroup("Others", "OutlineTransparency", v) end))
+makeDivider(othersCard)
+makeButton(othersCard, "Reset to default", function()
+	Groups.Others = copyGroupDefaults("Others")
+	markAll()
+	scheduleSave()
+	refreshAll()
+end)
+
 local selectedKey = nil
 local selectedGroup = nil
 local npcGroup = GROUP_IDS[1]
@@ -1566,18 +1711,42 @@ local editorBody
 local editorPlaceholder
 local editorTitle
 
-local listCard = makeCard(pageNPC, "NPC list", "Names are grouped, so duplicate NPCs appear once with a count.")
-makeSegment(listCard, (function()
+local listCard = makeCard(pageNPC, "Criminal Simulator", "Living and objects, grouped by name with counts.")
+local function groupOptions(ids)
 	local opts = {}
-	for _, id in ipairs(GROUP_IDS) do opts[#opts + 1] = {Id = id, Label = GroupLabel[id]} end
+	for _, id in ipairs(ids) do opts[#opts + 1] = {Id = id, Label = GroupLabel[id]} end
 	return opts
-end)(), npcGroup, function(id)
+end
+
+local livingPick, objectsPick = LIVING_IDS[1], OBJECT_IDS[1]
+local function selectListGroup(id)
 	npcGroup = id
 	selectedKey = nil
 	selectedGroup = nil
 	namesDirty = true
 	refreshAll()
+end
+
+local livingSeg, objectsSeg
+local function setCategory(cat)
+	livingSeg.Holder.Visible = cat == "Living"
+	objectsSeg.Holder.Visible = cat == "Objects"
+	npcGroup = cat == "Living" and livingPick or objectsPick
+	selectListGroup(npcGroup)
+end
+
+makeSegment(listCard, {{Id = "Living", Label = "Living"}, {Id = "Objects", Label = "Objects"}}, "Living", function(cat)
+	setCategory(cat)
 end)
+livingSeg = makeSegment(listCard, groupOptions(LIVING_IDS), livingPick, function(id)
+	livingPick = id
+	selectListGroup(id)
+end)
+objectsSeg = makeSegment(listCard, groupOptions(OBJECT_IDS), objectsPick, function(id)
+	objectsPick = id
+	selectListGroup(id)
+end)
+setCategory("Living")
 
 local searchBox = New("TextBox", {
 	Size = UDim2.new(1, 0, 0, 30),
@@ -1624,8 +1793,8 @@ local emptyLabel = Label({
 })
 
 local function updateListHeight()
-	local rowH = 34
-	local maxH = math.max(96, uiState.H - 330)
+	local rowH = 28
+	local maxH = 5 * rowH
 	local h = clamp(listVisibleCount * rowH, rowH, maxH)
 	if listVisibleCount == 0 then h = 0 end
 	listFrame.Size = UDim2.new(1, 0, 0, h)
@@ -1723,7 +1892,7 @@ end
 
 local function buildNameRow(key)
 	local btn = New("TextButton", {
-		Size = UDim2.new(1, -4, 0, 30),
+		Size = UDim2.new(1, -4, 0, 26),
 		BackgroundColor3 = Theme.Input,
 		BackgroundTransparency = 0.4,
 		BorderSizePixel = 0,
@@ -1779,7 +1948,7 @@ end
 local function reconcileList()
 	local keys = {}
 	for key in pairs(KeyCount) do
-		if not TeamSet[KeyMeta[key].Group] then keys[#keys + 1] = key end
+		if not TeamSet[KeyMeta[key].Group] and KeyMeta[key].Group ~= "Others" then keys[#keys + 1] = key end
 	end
 	table.sort(keys, function(a, b)
 		return string.lower(KeyMeta[a].Name) < string.lower(KeyMeta[b].Name)
@@ -1824,7 +1993,7 @@ local function reconcileList()
 	end
 end
 
-local statsCard = makeCard(pageNPC, "Live stats")
+local statsCard = makeCard(pageNPC, "Live stats", nil, true)
 local statTotalRow = makeInfoRow(statsCard, "Total highlighted", "0")
 makeDivider(statsCard)
 local statRows = {}
@@ -1854,15 +2023,28 @@ for _, id in ipairs(GROUP_IDS) do
 end
 
 local espGroup = GROUP_IDS[1]
-local groupCard = makeCard(pageNPC, "Group defaults", "Applies to every NPC in the selected group unless that NPC has its own override.")
-makeSegment(groupCard, (function()
-	local opts = {}
-	for _, id in ipairs(GROUP_IDS) do opts[#opts + 1] = {Id = id, Label = GroupLabel[id]} end
-	return opts
-end)(), espGroup, function(id)
+local groupCard = makeCard(pageNPC, "Group defaults", "Applies to every NPC in the selected group unless that NPC has its own override.", true)
+local espLiving, espObjects = LIVING_IDS[1], OBJECT_IDS[1]
+local espLivingSeg, espObjectsSeg
+local function setEspCategory(cat)
+	espLivingSeg.Holder.Visible = cat == "Living"
+	espObjectsSeg.Holder.Visible = cat == "Objects"
+	espGroup = cat == "Living" and espLiving or espObjects
+	refreshAll()
+end
+makeSegment(groupCard, {{Id = "Living", Label = "Living"}, {Id = "Objects", Label = "Objects"}}, "Living", setEspCategory)
+espLivingSeg = makeSegment(groupCard, groupOptions(LIVING_IDS), espLiving, function(id)
+	espLiving = id
 	espGroup = id
 	refreshAll()
 end)
+espObjectsSeg = makeSegment(groupCard, groupOptions(OBJECT_IDS), espObjects, function(id)
+	espObjects = id
+	espGroup = id
+	refreshAll()
+end)
+setEspCategory("Living")
+statsCard.LayoutOrder = 999999
 
 local function gGet(field)
 	return function() return Groups[espGroup][field] end
@@ -2153,7 +2335,7 @@ for _, id in ipairs(TEAM_IDS) do
 end
 
 local function updateSdrpHeight()
-	local h = clamp(sdrpVisibleCount * 34, 34, math.max(96, uiState.H - 330))
+	local h = clamp(sdrpVisibleCount * 28, 28, 5 * 28)
 	if sdrpVisibleCount == 0 then h = 0 end
 	sdrpListFrame.Size = UDim2.new(1, 0, 0, h)
 	sdrpEmpty.Visible = sdrpVisibleCount == 0
@@ -2161,7 +2343,7 @@ end
 
 local function buildSdrpRow(key)
 	local btn = New("TextButton", {
-		Size = UDim2.new(1, -4, 0, 30),
+		Size = UDim2.new(1, -4, 0, 26),
 		BackgroundColor3 = Theme.Input,
 		BackgroundTransparency = 0.4,
 		BorderSizePixel = 0,
@@ -2264,7 +2446,7 @@ local function updateSdrpStats()
 	for _, id in ipairs(TEAM_IDS) do
 		local c = GroupCounts[id] or 0
 		total = total + c
-		parts[#parts + 1] = tostring(c)
+		parts[#parts + 1] = tostring(c) .. colorToHex(Groups[id].FillColor)
 	end
 	local s = table.concat(parts, "|")
 	if s == lastSdrpStats then return end
@@ -2272,8 +2454,10 @@ local function updateSdrpStats()
 	sdrpStatTotal.Text = tostring(total)
 	for _, id in ipairs(TEAM_IDS) do
 		local c = GroupCounts[id] or 0
-		sdrpStatRows[id].Value.Text = tostring(c)
-		sdrpStatRows[id].Fill.Size = UDim2.new(total > 0 and c / total or 0, 0, 1, 0)
+		local row = sdrpStatRows[id]
+		row.Value.Text = tostring(c)
+		row.Fill.BackgroundColor3 = Groups[id].FillColor
+		row.Fill.Size = UDim2.new(total > 0 and c / total or 0, 0, 1, 0)
 	end
 end
 
@@ -2551,16 +2735,20 @@ end)
 local lastStats = ""
 local function updateStats()
 	local parts = {tostring(totalTargets)}
-	for _, id in ipairs(GROUP_IDS) do parts[#parts + 1] = tostring(GroupCounts[id] or 0) end
+	for _, id in ipairs(GROUP_IDS) do
+		parts[#parts + 1] = tostring(GroupCounts[id] or 0) .. colorToHex(Groups[id].FillColor)
+	end
 	local s = table.concat(parts, "|")
 	if s == lastStats then return end
 	lastStats = s
 	statTotalRow.Value.Text = tostring(totalTargets)
 	for _, id in ipairs(GROUP_IDS) do
 		local count = GroupCounts[id] or 0
-		statRows[id].Value.Text = tostring(count)
+		local row = statRows[id]
+		row.Value.Text = tostring(count)
+		row.Fill.BackgroundColor3 = Groups[id].FillColor
 		local ratio = totalTargets > 0 and count / totalTargets or 0
-		statRows[id].Fill.Size = UDim2.new(ratio, 0, 1, 0)
+		row.Fill.Size = UDim2.new(ratio, 0, 1, 0)
 	end
 end
 
@@ -2665,7 +2853,24 @@ applyWindowSize()
 applyMobileStyle()
 grip.Visible = not minimized
 if FpsOn.Enabled then fpsStart() end
-setTab(1)
+local shownTabs = {}
+for i, name in ipairs(tabNames) do
+	local allowed = name == "ESP" or name == "Settings"
+	if CreatorProfile and not allowed then
+		for _, t in ipairs(CreatorProfile.Tabs) do
+			if t == name then allowed = true end
+		end
+	end
+	if allowed then shownTabs[#shownTabs + 1] = i end
+end
+for _, b in ipairs(tabButtons) do b.Visible = false end
+for pos, i in ipairs(shownTabs) do
+	local b = tabButtons[i]
+	b.Visible = true
+	b.Size = UDim2.new(1 / #shownTabs, -4, 1, -4)
+	b.Position = UDim2.new((pos - 1) / #shownTabs, 2, 0, 2)
+end
+setTab(shownTabs[1])
 refreshAll()
 
 return {reconcileList = reconcileList, updateStats = updateStats, reconcileSdrp = reconcileSdrp, updateSdrpStats = updateSdrpStats}
@@ -2747,6 +2952,11 @@ for _, g in ipairs(GROUPS) do
 	if folder then watchFolder(folder, g.Id) end
 end
 
+do
+	local npcFolder = workspace:FindFirstChild("NPCs")
+	if npcFolder then watchFolder(npcFolder, "NPCs") end
+end
+
 trackEngine(workspace.ChildAdded:Connect(function(child)
 	local id = GroupOfFolder[child.Name]
 	if id then watchFolder(child, id) end
@@ -2759,4 +2969,80 @@ end))
 for _, plr in ipairs(Players:GetPlayers()) do sdrpWatchPlayer(plr) end
 trackEngine(Players.PlayerAdded:Connect(sdrpWatchPlayer))
 trackEngine(Players.PlayerRemoving:Connect(sdrpUnwatchPlayer))
+
+local function recheckAllPlayers()
+	for _, plr in ipairs(Players:GetPlayers()) do sdrpRefresh(plr) end
+end
+local TeamsService = game:GetService("Teams")
+trackEngine(TeamsService.ChildAdded:Connect(recheckAllPlayers))
+trackEngine(TeamsService.ChildRemoved:Connect(recheckAllPlayers))
+
+local SAFE_GROUP = "Safes"
+local SAFE_HINT = "safe"
+local safeRoots = {}
+
+local function containsSafe(name)
+	return string.find(string.lower(name), SAFE_HINT, 1, true) ~= nil
+end
+
+local function findSafeContainers(building)
+	local found = {}
+	local interior = building:FindFirstChild("Interior")
+	if interior then
+		local exact = interior:FindFirstChild("Safe")
+		if exact then
+			found[1] = exact
+		else
+			for _, c in ipairs(interior:GetChildren()) do
+				if containsSafe(c.Name) and not c:IsA("BasePart") then
+					found[#found + 1] = c
+				end
+			end
+		end
+	end
+	if #found == 0 then
+		for _, d in ipairs(building:GetDescendants()) do
+			if (d:IsA("Folder") or d:IsA("Model")) and containsSafe(d.Name) then
+				found[#found + 1] = d
+			end
+		end
+	end
+	return found
+end
+
+local function scanBuilding(building)
+	if safeRoots[building] or not building:IsA("Instance") then return end
+	local list = {}
+	safeRoots[building] = list
+	for _, container in ipairs(findSafeContainers(building)) do
+		list[#list + 1] = container
+		watchFolder(container, SAFE_GROUP)
+	end
+end
+
+local function unscanBuilding(building)
+	local list = safeRoots[building]
+	safeRoots[building] = nil
+	if not list then return end
+	for _, container in ipairs(list) do removeTree(container) end
+end
+
+task.spawn(function()
+	local town = workspace:WaitForChild("Town", 15)
+	if not town or unloaded then return end
+
+	local buildings = town:WaitForChild("Buildings", 15)
+	if buildings then
+		watchFolder(buildings, "Buildings")
+		for _, b in ipairs(buildings:GetChildren()) do scanBuilding(b) end
+		trackEngine(buildings.ChildAdded:Connect(scanBuilding))
+		trackEngine(buildings.ChildRemoved:Connect(unscanBuilding))
+	end
+
+	local cars = town:WaitForChild("Cars", 15)
+	if cars then watchFolder(cars, "Cars") end
+
+	local cameras = town:WaitForChild("SecurityCameras", 15)
+	if cameras then watchFolder(cameras, "Cameras") end
+end)
 
