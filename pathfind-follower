@@ -1,0 +1,479 @@
+-- follows people using pathfind, fully made by gemini using 1 prompt
+local Players = game:GetService("Players")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local GUI_NAME = "PathfindFollowerGui"
+for _, holder in ipairs({CoreGui, PlayerGui}) do
+	local existing = holder and holder:FindFirstChild(GUI_NAME)
+	if existing then existing:Destroy() end
+end
+
+local CONFIG = {
+	FollowDistance = 5,
+	RepathInterval = 0.35,
+	StuckCheckTime = 1.2,
+	StuckMinDistance = 1.5,
+	AgentRadius = 2.0,
+	AgentHeight = 5.0,
+	AgentCanJump = true,
+	AgentCanClimb = true,
+}
+
+local destroyed = false
+local isRunning = false
+local targetPlayer = nil
+local currentWaypoints = {}
+local waypointIndex = 2
+local lastRepath = 0
+local lastStuckSampleTime = 0
+local lastStuckPos = nil
+local moveFinishedConn = nil
+local connections = {}
+
+local function track(conn)
+	table.insert(connections, conn)
+	return conn
+end
+
+local function disconnectMoveConn()
+	if moveFinishedConn then
+		moveFinishedConn:Disconnect()
+		moveFinishedConn = nil
+	end
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = GUI_NAME
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local parented = pcall(function() screenGui.Parent = CoreGui end)
+if not parented or not screenGui.Parent then
+	screenGui.Parent = PlayerGui
+end
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(290, 172)
+main.Position = UDim2.new(0, 24, 0.5, -86)
+main.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+main.BorderSizePixel = 0
+main.Active = true
+main.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 10)
+mainCorner.Parent = main
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(48, 54, 76)
+mainStroke.Thickness = 1
+mainStroke.Parent = main
+
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 34)
+header.BackgroundColor3 = Color3.fromRGB(23, 26, 37)
+header.BorderSizePixel = 0
+header.Active = true
+header.Parent = main
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 10)
+headerCorner.Parent = header
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -44, 1, 0)
+titleLabel.Position = UDim2.fromOffset(12, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 13
+titleLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Text = "Pathfind Follower"
+titleLabel.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseButton"
+closeBtn.Size = UDim2.fromOffset(24, 24)
+closeBtn.Position = UDim2.new(1, -29, 0.5, -12)
+closeBtn.BackgroundColor3 = Color3.fromRGB(195, 55, 70)
+closeBtn.BorderSizePixel = 0
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Text = "X"
+closeBtn.Parent = header
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+local nameBox = Instance.new("TextBox")
+nameBox.Name = "TargetInput"
+nameBox.Size = UDim2.new(1, -24, 0, 34)
+nameBox.Position = UDim2.fromOffset(12, 44)
+nameBox.BackgroundColor3 = Color3.fromRGB(28, 32, 46)
+nameBox.BorderSizePixel = 0
+nameBox.ClearTextOnFocus = false
+nameBox.Font = Enum.Font.GothamMedium
+nameBox.TextSize = 13
+nameBox.TextColor3 = Color3.fromRGB(240, 244, 255)
+nameBox.PlaceholderText = "DisplayName or Username (partial)..."
+nameBox.PlaceholderColor3 = Color3.fromRGB(125, 134, 165)
+nameBox.Text = ""
+nameBox.Parent = main
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 7)
+boxCorner.Parent = nameBox
+
+local boxStroke = Instance.new("UIStroke")
+boxStroke.Color = Color3.fromRGB(52, 58, 82)
+boxStroke.Thickness = 1
+boxStroke.Parent = nameBox
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "StopContinueButton"
+toggleBtn.Size = UDim2.new(1, -24, 0, 36)
+toggleBtn.Position = UDim2.fromOffset(12, 86)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(64, 130, 255)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 13
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.Text = "Continue"
+toggleBtn.Parent = main
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 7)
+toggleCorner.Parent = toggleBtn
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Name = "Status"
+statusLabel.Size = UDim2.new(1, -24, 0, 24)
+statusLabel.Position = UDim2.fromOffset(12, 130)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 11
+statusLabel.TextColor3 = Color3.fromRGB(155, 165, 195)
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+statusLabel.Text = "Status: Idle"
+statusLabel.Parent = main
+
+local function setStatus(msg, color)
+	if destroyed then return end
+	statusLabel.Text = "Status: " .. msg
+	statusLabel.TextColor3 = color or Color3.fromRGB(155, 165, 195)
+end
+
+local function refreshToggleVisual()
+	if destroyed then return end
+	if isRunning then
+		toggleBtn.Text = "Stop"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(220, 120, 45)
+	else
+		toggleBtn.Text = "Continue"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(64, 130, 255)
+	end
+end
+
+do
+	local dragging = false
+	local dragStart = Vector2.zero
+	local startPos = UDim2.new()
+
+	track(header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = main.Position
+		end
+	end))
+
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStart
+			main.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end))
+
+	track(UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end))
+end
+
+local function findMatchingPlayer(query)
+	query = string.lower(string.match(query or "", "^%s*(.-)%s*$") or "")
+	if query == "" then return nil end
+
+	local bestPlr = nil
+	local bestScore = math.huge
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local disp = string.lower(plr.DisplayName or "")
+			local user = string.lower(plr.Name or "")
+
+			local dispExact = (disp == query)
+			local userExact = (user == query)
+			local dispStart = string.sub(disp, 1, #query) == query
+			local userStart = string.sub(user, 1, #query) == query
+			local dispSub = string.find(disp, query, 1, true) ~= nil
+			local userSub = string.find(user, query, 1, true) ~= nil
+
+			if dispExact or userExact or dispStart or userStart or dispSub or userSub then
+				local score =
+					(dispExact and 1)
+					or (userExact and 2)
+					or (dispStart and 3)
+					or (userStart and 4)
+					or (dispSub and 5)
+					or 6
+
+				if score < bestScore then
+					bestScore = score
+					bestPlr = plr
+				end
+			end
+		end
+	end
+
+	return bestPlr
+end
+
+local function getRig(plr)
+	local char = plr and plr.Character
+	if not char or not char.Parent then return nil end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+	if not hum or not root or hum.Health <= 0 then return nil end
+	return char, hum, root
+end
+
+local function computePathTo(fromPos, toPos)
+	local path = PathfindingService:CreatePath({
+		AgentRadius = CONFIG.AgentRadius,
+		AgentHeight = CONFIG.AgentHeight,
+		AgentCanJump = CONFIG.AgentCanJump,
+		AgentCanClimb = CONFIG.AgentCanClimb,
+		WaypointSpacing = 4,
+	})
+
+	local ok = pcall(function()
+		path:ComputeAsync(fromPos, toPos)
+	end)
+
+	if ok and path.Status == Enum.PathStatus.Success then
+		local wps = path:GetWaypoints()
+		if #wps >= 2 then
+			return wps
+		end
+	end
+	return nil
+end
+
+local function advanceToNextWaypoint(myHum, myRoot)
+	disconnectMoveConn()
+	if not isRunning or destroyed then return end
+
+	while waypointIndex <= #currentWaypoints do
+		local wp = currentWaypoints[waypointIndex]
+		if wp.Action == Enum.PathWaypointAction.Jump then
+			myHum.Jump = true
+		end
+
+		myHum:MoveTo(wp.Position)
+
+		local arrived = false
+		moveFinishedConn = myHum.MoveToFinished:Connect(function(reached)
+			arrived = true
+			if not reached and myHum.FloorMaterial ~= Enum.Material.Air then
+				myHum.Jump = true
+			end
+		end)
+
+		local timeout = os.clock() + 2.5
+		while isRunning and not destroyed and not arrived and os.clock() < timeout do
+			if (myRoot.Position - wp.Position).Magnitude <= 3.2 then
+				break
+			end
+			task.wait(0.05)
+		end
+
+		disconnectMoveConn()
+		if not isRunning or destroyed then return end
+
+		waypointIndex += 1
+	end
+end
+
+local function stopPathfinding(statusText, statusColor)
+	isRunning = false
+	disconnectMoveConn()
+	currentWaypoints = {}
+	waypointIndex = 2
+	lastStuckPos = nil
+
+	local _, myHum, myRoot = getRig(LocalPlayer)
+	if myHum and myRoot then
+		myHum:MoveTo(myRoot.Position)
+	end
+
+	refreshToggleVisual()
+	if statusText then
+		setStatus(statusText, statusColor)
+	end
+end
+
+local function startPathfinding()
+	if destroyed then return end
+
+	local matched = findMatchingPlayer(nameBox.Text)
+	if not matched then
+		isRunning = false
+		refreshToggleVisual()
+		setStatus("No matching player found", Color3.fromRGB(240, 100, 110))
+		return
+	end
+
+	targetPlayer = matched
+	isRunning = true
+	lastRepath = 0
+	lastStuckSampleTime = os.clock()
+	currentWaypoints = {}
+	waypointIndex = 2
+
+	local _, _, myRoot = getRig(LocalPlayer)
+	lastStuckPos = myRoot and myRoot.Position or nil
+
+	refreshToggleVisual()
+	setStatus("Following " .. targetPlayer.DisplayName .. " (@" .. targetPlayer.Name .. ")", Color3.fromRGB(95, 225, 145))
+end
+
+local function destroyEverything()
+	if destroyed then return end
+	destroyed = true
+	stopPathfinding()
+
+	for _, conn in ipairs(connections) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(connections)
+
+	if screenGui then
+		pcall(function() screenGui:Destroy() end)
+	end
+end
+
+track(toggleBtn.MouseButton1Click:Connect(function()
+	if destroyed then return end
+	if isRunning then
+		stopPathfinding("Paused (Stopped)", Color3.fromRGB(240, 190, 80))
+	else
+		startPathfinding()
+	end
+end))
+
+track(nameBox.FocusLost:Connect(function(enterPressed)
+	if destroyed then return end
+	local matched = findMatchingPlayer(nameBox.Text)
+	if matched then
+		targetPlayer = matched
+		if isRunning then
+			lastRepath = 0
+			setStatus("Switched to " .. matched.DisplayName .. " (@" .. matched.Name .. ")", Color3.fromRGB(95, 225, 145))
+		else
+			setStatus("Target ready: " .. matched.DisplayName .. " (@" .. matched.Name .. ")", Color3.fromRGB(140, 185, 255))
+		end
+	elseif nameBox.Text ~= "" then
+		setStatus("No match for \"" .. nameBox.Text .. "\"", Color3.fromRGB(240, 100, 110))
+	end
+
+	if enterPressed and not isRunning and matched then
+		startPathfinding()
+	end
+end))
+
+track(closeBtn.MouseButton1Click:Connect(function()
+	destroyEverything()
+end))
+
+track(Players.PlayerRemoving:Connect(function(plr)
+	if plr == targetPlayer then
+		targetPlayer = nil
+		if isRunning then
+			stopPathfinding("Target left the game", Color3.fromRGB(240, 100, 110))
+		end
+	end
+end))
+
+track(RunService.Heartbeat:Connect(function()
+	if destroyed or not isRunning then return end
+
+	if not targetPlayer or not targetPlayer.Parent then
+		targetPlayer = findMatchingPlayer(nameBox.Text)
+	end
+
+	local _, myHum, myRoot = getRig(LocalPlayer)
+	if not myHum or not myRoot then
+		setStatus("Waiting for your character...", Color3.fromRGB(240, 190, 80))
+		return
+	end
+
+	local _, _, tgtRoot = getRig(targetPlayer)
+	if not tgtRoot then
+		setStatus("Waiting for target character...", Color3.fromRGB(240, 190, 80))
+		return
+	end
+
+	local dist = (tgtRoot.Position - myRoot.Position).Magnitude
+	if dist <= CONFIG.FollowDistance then
+		disconnectMoveConn()
+		myHum:MoveTo(myRoot.Position)
+		setStatus("Near " .. targetPlayer.DisplayName .. " (" .. math.floor(dist) .. "st)", Color3.fromRGB(115, 215, 255))
+		return
+	end
+
+	local now = os.clock()
+	if now - lastStuckSampleTime >= CONFIG.StuckCheckTime then
+		if lastStuckPos and (myRoot.Position - lastStuckPos).Magnitude < CONFIG.StuckMinDistance then
+			myHum.Jump = true
+			lastRepath = 0
+		end
+		lastStuckSampleTime = now
+		lastStuckPos = myRoot.Position
+	end
+
+	if now - lastRepath >= CONFIG.RepathInterval then
+		lastRepath = now
+		local wps = computePathTo(myRoot.Position, tgtRoot.Position)
+		if wps then
+			currentWaypoints = wps
+			waypointIndex = 2
+			setStatus("Following " .. targetPlayer.DisplayName .. " (" .. math.floor(dist) .. "st)", Color3.fromRGB(95, 225, 145))
+			task.spawn(function()
+				advanceToNextWaypoint(myHum, myRoot)
+			end)
+		else
+			disconnectMoveConn()
+			myHum:MoveTo(tgtRoot.Position)
+			setStatus("Direct move -> " .. targetPlayer.DisplayName, Color3.fromRGB(240, 190, 80))
+		end
+	end
+end))
