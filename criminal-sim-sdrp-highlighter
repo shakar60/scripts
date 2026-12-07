@@ -147,6 +147,27 @@ do
 	}
 end
 
+do
+	local EXTRA = {
+		{Id = "Vehicles", Folder = "Vehicles", Label = "Vehicles", Fill = Color3.fromRGB(90, 200, 255), FillT = 0.5},
+		{Id = "K9Dogs", Folder = "K9Dogs", Label = "K9 Dogs", Fill = Color3.fromRGB(255, 170, 70), FillT = 0.4},
+		{Id = "Wanted", Folder = nil, Label = "Wanted", Fill = Color3.fromRGB(255, 0, 0), FillT = 0.4},
+	}
+	for _, e in ipairs(EXTRA) do
+		if e.Folder then GroupOfFolder[e.Folder] = e.Id end
+		GroupLabel[e.Id] = e.Label
+		GroupDefaults[e.Id] = {
+			Enabled = true,
+			FillColor = e.Fill,
+			FillTransparency = e.FillT,
+			OutlineColor = Color3.new(1, 1, 1),
+			OutlineTransparency = 0,
+		}
+		TEAM_IDS[#TEAM_IDS + 1] = e.Id
+		TeamSet[e.Id] = true
+	end
+end
+
 local ALL_GROUP_IDS = {}
 for _, id in ipairs(GROUP_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
 for _, id in ipairs(TEAM_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
@@ -165,6 +186,7 @@ local function copyGroupDefaults(id)
 	local d = GroupDefaults[id]
 	return {
 		Enabled = d.Enabled,
+		NameEsp = d.NameEsp ~= false,
 		FillColor = d.FillColor,
 		FillTransparency = d.FillTransparency,
 		OutlineColor = d.OutlineColor,
@@ -179,6 +201,7 @@ local DEFAULT_GLOBAL = {
 	MaxDistance = 0,
 	OutlineEnabled = true,
 	SdrpEnabled = true,
+	NameEsp = false,
 	ToggleKey = Enum.KeyCode.RightShift,
 }
 
@@ -369,6 +392,7 @@ local function serialize()
 		local g = Groups[id]
 		gs[id] = {
 			Enabled = g.Enabled,
+			NameEsp = g.NameEsp,
 			FillColor = colorToArr(g.FillColor),
 			FillTransparency = g.FillTransparency,
 			OutlineColor = colorToArr(g.OutlineColor),
@@ -384,6 +408,7 @@ local function serialize()
 			MaxDistance = Global.MaxDistance,
 			OutlineEnabled = Global.OutlineEnabled,
 			SdrpEnabled = Global.SdrpEnabled,
+			NameEsp = Global.NameEsp,
 			ToggleKey = Global.ToggleKey and Global.ToggleKey.Name or "None",
 		},
 		Groups = gs,
@@ -444,6 +469,7 @@ local function loadConfig()
 		if type(g.Rainbow) == "boolean" then Global.Rainbow = g.Rainbow end
 		if type(g.OutlineEnabled) == "boolean" then Global.OutlineEnabled = g.OutlineEnabled end
 		if type(g.SdrpEnabled) == "boolean" then Global.SdrpEnabled = g.SdrpEnabled end
+		if type(g.NameEsp) == "boolean" then Global.NameEsp = g.NameEsp end
 		if tonumber(g.MaxDistance) then Global.MaxDistance = clamp(tonumber(g.MaxDistance), 0, 5000) end
 		if type(g.ToggleKey) == "string" then
 			if g.ToggleKey == "None" then
@@ -461,6 +487,7 @@ local function loadConfig()
 			if type(src) == "table" then
 				local g = Groups[id]
 				if type(src.Enabled) == "boolean" then g.Enabled = src.Enabled end
+				if type(src.NameEsp) == "boolean" then g.NameEsp = src.NameEsp end
 				g.FillColor = arrToColor(src.FillColor) or g.FillColor
 				g.OutlineColor = arrToColor(src.OutlineColor) or g.OutlineColor
 				if tonumber(src.FillTransparency) then g.FillTransparency = clamp(tonumber(src.FillTransparency), 0, 1) end
@@ -566,6 +593,7 @@ local function resolve(key, group)
 	local o = Overrides[key] or {}
 	local r = {
 		Visible = Global.Enabled and (not TeamSet[group] or Global.SdrpEnabled) and g.Enabled and o.Enabled ~= false,
+		NameEsp = Global.NameEsp and g.NameEsp,
 		FillColor = o.FillColor or (Global.Rainbow and rainbowColor) or g.FillColor,
 		FillTransparency = o.FillTransparency or g.FillTransparency,
 		OutlineColor = o.OutlineColor or g.OutlineColor,
@@ -577,6 +605,47 @@ end
 
 local function setIfChanged(obj, prop, value)
 	if obj[prop] ~= value then obj[prop] = value end
+end
+
+local function ensureNameGui(data)
+	if data.Gui then return end
+	local inst = data.Instance
+	local adornee = inst
+	local offsetY = 2
+	if inst:IsA("Model") then
+		adornee = inst.PrimaryPart or inst:FindFirstChild("HumanoidRootPart") or inst:FindFirstChildWhichIsA("BasePart", true)
+		local okS, size = pcall(function() return inst:GetExtentsSize() end)
+		offsetY = (okS and size.Y / 2 or 2) + 1.5
+	else
+		offsetY = inst.Size.Y / 2 + 1.5
+	end
+	if not adornee then return end
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "NameEspGui"
+	gui.Size = UDim2.fromOffset(160, 22)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
+	gui.AlwaysOnTop = Global.AlwaysOnTop
+	gui.Active = false
+	gui.ResetOnSpawn = false
+	gui.Adornee = adornee
+
+	local label = Instance.new("TextLabel")
+	label.Name = "NameLabel"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = FONT_BOLD
+	label.TextSize = 14
+	label.Text = data.Name
+	label.TextStrokeTransparency = 0.4
+	label.Active = false
+	label.Interactable = false
+	label.Selectable = false
+	label.Parent = gui
+	gui.Parent = inst
+
+	data.Gui = gui
+	data.GuiLabel = label
 end
 
 local function applyTarget(data)
@@ -594,6 +663,15 @@ local function applyTarget(data)
 		setIfChanged(hl, "OutlineColor", r.FillColor)
 	end
 	setIfChanged(hl, "DepthMode", Global.AlwaysOnTop and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded)
+	local showName = r.Visible and data.InRange and r.NameEsp == true
+	if showName then ensureNameGui(data) end
+	local gui = data.Gui
+	if gui then
+		setIfChanged(gui, "Enabled", showName)
+		setIfChanged(gui, "AlwaysOnTop", Global.AlwaysOnTop)
+		setIfChanged(data.GuiLabel, "TextColor3", r.FillColor)
+		setIfChanged(data.GuiLabel, "Text", data.Name)
+	end
 end
 
 local function addTarget(inst, group, displayName)
@@ -651,6 +729,7 @@ local function removeTarget(inst)
 	totalTargets = totalTargets - 1
 	namesDirty = true
 	pcall(function() data.Highlight:Destroy() end)
+	if data.Gui then pcall(function() data.Gui:Destroy() end) end
 end
 
 local function unwatch(folder)
@@ -693,11 +772,22 @@ end
 local PlayerChar = {}
 local PlayerConns = {}
 
+local WantedCfg = {}
+
+function WantedCfg.get(plr)
+	local v = plr:FindFirstChild("WantedLevel")
+	if v and v:IsA("ValueBase") then
+		return tonumber(v.Value) or 0
+	end
+	return tonumber(plr:GetAttribute("WantedLevel")) or 0
+end
+
 local function sdrpRefresh(plr)
 	if plr == LocalPlayer then return end
 	local want = plr.Character
 	if want and not want:IsA("Model") then want = nil end
-	local group = teamGroupFor(plr)
+	local level = WantedCfg.get(plr)
+	local group = level > 0 and "Wanted" or teamGroupFor(plr)
 	if not group then want = nil end
 	local prev = PlayerChar[plr]
 	if prev and prev == want and Targets[prev] and Targets[prev].Group == group then
@@ -723,6 +813,16 @@ local function sdrpWatchPlayer(plr)
 		PlayerChar[plr] = nil
 	end)
 	conns[#conns + 1] = plr:GetPropertyChangedSignal("Team"):Connect(function() sdrpRefresh(plr) end)
+	local function onWanted() sdrpRefresh(plr) end
+	conns[#conns + 1] = plr:GetAttributeChangedSignal("WantedLevel"):Connect(onWanted)
+	local function bindWanted(obj)
+		if obj.Name == "WantedLevel" and obj:IsA("ValueBase") then
+			conns[#conns + 1] = obj.Changed:Connect(onWanted)
+			onWanted()
+		end
+	end
+	for _, c in ipairs(plr:GetChildren()) do bindWanted(c) end
+	conns[#conns + 1] = plr.ChildAdded:Connect(bindWanted)
 	sdrpRefresh(plr)
 end
 
@@ -819,7 +919,9 @@ local function updateRange()
 		end
 		if data.InRange ~= inRange then
 			data.InRange = inRange
-			data.Highlight.Enabled = resolve(data.Key, data.Group).Visible and inRange
+			local rr = resolve(data.Key, data.Group)
+			data.Highlight.Enabled = rr.Visible and inRange
+			if data.Gui then data.Gui.Enabled = data.Highlight.Enabled and rr.NameEsp == true end
 		end
 	end
 end
@@ -1669,6 +1771,9 @@ addRender(makeToggle(highlightCard, "Outline",
 addRender(makeToggle(highlightCard, "Rainbow fill color",
 	function() return Global.Rainbow end,
 	function(v) setGlobal("Rainbow", v) end))
+addRender(makeToggle(highlightCard, "Name ESP (all features)",
+	function() return Global.NameEsp end,
+	function(v) setGlobal("NameEsp", v) end))
 
 local rangeCard = makeCard(pageESP, "Range", "Highlights beyond this distance are hidden. 0 means unlimited.")
 addRender(makeSlider(rangeCard, "Max distance", 0, 5000, 0,
@@ -1679,6 +1784,9 @@ local othersCard = makeCard(pageESP, "Universal Highlighter", "Highlights every 
 addRender(makeToggle(othersCard, "Enabled for other teams",
 	function() return Groups.Others.Enabled end,
 	function(v) setGroup("Others", "Enabled", v) end))
+addRender(makeToggle(othersCard, "Name ESP",
+	function() return Groups.Others.NameEsp end,
+	function(v) setGroup("Others", "NameEsp", v) end))
 makeDivider(othersCard)
 makeSubtitle(othersCard, "Fill")
 addRender(makeColorRow(othersCard, "Fill color",
@@ -2056,6 +2164,9 @@ end
 addRender(makeToggle(groupCard, "Enabled for this group",
 	function() return Groups[espGroup].Enabled end,
 	function(v) setGroup(espGroup, "Enabled", v) end))
+addRender(makeToggle(groupCard, "Name ESP for this group",
+	function() return Groups[espGroup].NameEsp end,
+	function(v) setGroup(espGroup, "NameEsp", v) end))
 makeDivider(groupCard)
 makeSubtitle(groupCard, "Fill")
 addRender(makeColorRow(groupCard, "Fill color", gGet("FillColor"), function(c) setGroup(espGroup, "FillColor", quantize(c)) end))
@@ -2181,7 +2292,7 @@ sdrpListFrame = New("ScrollingFrame", {
 })
 scrollers[#scrollers + 1] = sdrpListFrame
 sdrpEmpty = Label({
-	Text = "No players on this team right now.",
+	Text = "Nothing in this group right now.",
 	TextSize = 11,
 	TextColor3 = Theme.Muted,
 	Size = UDim2.new(1, 0, 0, 20),
@@ -2291,6 +2402,9 @@ end
 addRender(makeToggle(teamDefCard, "Enabled for this team",
 	function() return Groups[sdrpTeam].Enabled end,
 	function(v) setGroup(sdrpTeam, "Enabled", v) end))
+addRender(makeToggle(teamDefCard, "Name ESP for this team",
+	function() return Groups[sdrpTeam].NameEsp end,
+	function(v) setGroup(sdrpTeam, "NameEsp", v) end))
 makeDivider(teamDefCard)
 makeSubtitle(teamDefCard, "Fill")
 addRender(makeColorRow(teamDefCard, "Fill color", tGet("FillColor"), function(c) setGroup(sdrpTeam, "FillColor", quantize(c)) end))
@@ -2308,7 +2422,7 @@ makeButton(teamDefCard, "Reset this team to default", function()
 end)
 
 local sdrpStatsCard = makeCard(pageSdrp, "Live stats")
-sdrpStatTotal = makeInfoRow(sdrpStatsCard, "Players highlighted", "0").Value
+sdrpStatTotal = makeInfoRow(sdrpStatsCard, "Total highlighted", "0").Value
 makeDivider(sdrpStatsCard)
 for _, id in ipairs(TEAM_IDS) do
 	local row = New("Frame", {
@@ -2955,6 +3069,11 @@ end
 do
 	local npcFolder = workspace:FindFirstChild("NPCs")
 	if npcFolder then watchFolder(npcFolder, "NPCs") end
+end
+
+for _, name in ipairs({"Vehicles", "K9Dogs"}) do
+	local folder = workspace:FindFirstChild(name)
+	if folder then watchFolder(folder, GroupOfFolder[name]) end
 end
 
 trackEngine(workspace.ChildAdded:Connect(function(child)
