@@ -72,6 +72,7 @@ local GROUPS = {
 	{Id = "Police", Folder = "Police", Label = "Police", Fill = Color3.fromRGB(60, 130, 255), Outline = Color3.fromRGB(200, 220, 255)},
 	{Id = "Safes", Folder = "", Label = "Safes", Fill = Color3.fromRGB(255, 190, 60), Outline = Color3.fromRGB(255, 235, 190)},
 	{Id = "Loot", Folder = "Loot", Label = "Loot", Fill = Color3.fromRGB(180, 120, 255), Outline = Color3.fromRGB(230, 210, 255)},
+	{Id = "Smoke", Folder = "", Label = "Smoke Detectors", Fill = Color3.fromRGB(255, 90, 90), Outline = Color3.fromRGB(255, 210, 210)},
 	{Id = "Cameras", Folder = "", Label = "Cameras", Fill = Color3.fromRGB(255, 80, 160), Outline = Color3.fromRGB(255, 200, 225)},
 	{Id = "Cars", Folder = "", Label = "Cars", Fill = Color3.fromRGB(90, 255, 200), Outline = Color3.fromRGB(210, 255, 240)},
 	{Id = "Buildings", Folder = "", Label = "Buildings", Fill = Color3.fromRGB(200, 170, 130), Outline = Color3.fromRGB(240, 225, 205)},
@@ -181,13 +182,14 @@ for _, id in ipairs(GROUP_IDS) do
 	if LIVING_SET[id] and id ~= "K9Dogs" then LIVING_IDS[#LIVING_IDS + 1] = id end
 end
 for _, id in ipairs(GROUP_IDS) do
-	if not LIVING_SET[id] and id ~= "K9Dogs" then OBJECT_IDS[#OBJECT_IDS + 1] = id end
+	if not LIVING_SET[id] and id ~= "K9Dogs" and id ~= "Vehicles" then OBJECT_IDS[#OBJECT_IDS + 1] = id end
 end
 
--- Criminal Simulator stats: same groups, minus SDRP-only K9 Dogs
+local LIVING_LOOKUP = {}
+for _, id in ipairs(LIVING_IDS) do LIVING_LOOKUP[id] = true end
 local STAT_IDS = {}
 for _, id in ipairs(GROUP_IDS) do
-	if id ~= "K9Dogs" then STAT_IDS[#STAT_IDS + 1] = id end
+	if id ~= "K9Dogs" and id ~= "Vehicles" then STAT_IDS[#STAT_IDS + 1] = id end
 end
 
 local function copyGroupDefaults(id)
@@ -199,17 +201,22 @@ local function copyGroupDefaults(id)
 		FillTransparency = d.FillTransparency,
 		OutlineColor = d.OutlineColor,
 		OutlineTransparency = d.OutlineTransparency,
+        MaxDistance = d.MaxDistance or 0,
 	}
 end
 
 local DEFAULT_GLOBAL = {
 	Enabled = true,
 	AlwaysOnTop = true,
-	Rainbow = false,
+	
 	MaxDistance = 0,
 	OutlineEnabled = true,
 	SdrpEnabled = true,
 	NameEsp = false,
+	FillEnabled = true,
+	NameDistance = false,
+	
+	FilterText = "",
 	ToggleKey = Enum.KeyCode.RightShift,
 }
 
@@ -228,7 +235,6 @@ local Groups = {}
 for _, id in ipairs(ALL_GROUP_IDS) do Groups[id] = copyGroupDefaults(id) end
 local Overrides = {}
 
--- Proximity warning settings (shown at the top of the screen)
 local Warn = {
 	Enabled = false,
 	Groups = {},
@@ -413,6 +419,7 @@ local function serialize()
 			OutlineColor = o.OutlineColor and colorToArr(o.OutlineColor) or nil,
 			FillTransparency = o.FillTransparency,
 			OutlineTransparency = o.OutlineTransparency,
+			NameEsp = o.NameEsp,
 		}
 	end
 	local gs = {}
@@ -425,6 +432,7 @@ local function serialize()
 			FillTransparency = g.FillTransparency,
 			OutlineColor = colorToArr(g.OutlineColor),
 			OutlineTransparency = g.OutlineTransparency,
+            MaxDistance = g.MaxDistance,
 		}
 	end
 	return HttpService:JSONEncode({
@@ -432,11 +440,15 @@ local function serialize()
 		Global = {
 			Enabled = Global.Enabled,
 			AlwaysOnTop = Global.AlwaysOnTop,
-			Rainbow = Global.Rainbow,
+			
 			MaxDistance = Global.MaxDistance,
 			OutlineEnabled = Global.OutlineEnabled,
 			SdrpEnabled = Global.SdrpEnabled,
 			NameEsp = Global.NameEsp,
+			FillEnabled = Global.FillEnabled,
+			NameDistance = Global.NameDistance,
+			
+			FilterText = Global.FilterText,
 			ToggleKey = Global.ToggleKey and Global.ToggleKey.Name or "None",
 		},
 		Warning = {
@@ -512,10 +524,14 @@ local function loadConfig()
 		local g = data.Global
 		if type(g.Enabled) == "boolean" then Global.Enabled = g.Enabled end
 		if type(g.AlwaysOnTop) == "boolean" then Global.AlwaysOnTop = g.AlwaysOnTop end
-		if type(g.Rainbow) == "boolean" then Global.Rainbow = g.Rainbow end
+		
 		if type(g.OutlineEnabled) == "boolean" then Global.OutlineEnabled = g.OutlineEnabled end
 		if type(g.SdrpEnabled) == "boolean" then Global.SdrpEnabled = g.SdrpEnabled end
 		if type(g.NameEsp) == "boolean" then Global.NameEsp = g.NameEsp end
+		if type(g.FillEnabled) == "boolean" then Global.FillEnabled = g.FillEnabled end
+		if type(g.NameDistance) == "boolean" then Global.NameDistance = g.NameDistance end
+		
+		if type(g.FilterText) == "string" then Global.FilterText = string.lower(g.FilterText) end
 		if tonumber(g.MaxDistance) then Global.MaxDistance = clamp(tonumber(g.MaxDistance), 0, 5000) end
 		if type(g.ToggleKey) == "string" then
 			if g.ToggleKey == "None" then
@@ -538,6 +554,7 @@ local function loadConfig()
 				g.OutlineColor = arrToColor(src.OutlineColor) or g.OutlineColor
 				if tonumber(src.FillTransparency) then g.FillTransparency = clamp(tonumber(src.FillTransparency), 0, 1) end
 				if tonumber(src.OutlineTransparency) then g.OutlineTransparency = clamp(tonumber(src.OutlineTransparency), 0, 1) end
+				if tonumber(src.MaxDistance) then g.MaxDistance = clamp(tonumber(src.MaxDistance), 0, 5000) end
 			end
 		end
 	end
@@ -547,6 +564,7 @@ local function loadConfig()
 			if type(key) == "string" and type(t) == "table" then
 				local o = {}
 				if type(t.Enabled) == "boolean" then o.Enabled = t.Enabled end
+				if type(t.NameEsp) == "boolean" then o.NameEsp = t.NameEsp end
 				o.FillColor = arrToColor(t.FillColor)
 				o.OutlineColor = arrToColor(t.OutlineColor)
 				if tonumber(t.FillTransparency) then o.FillTransparency = clamp(tonumber(t.FillTransparency), 0, 1) end
@@ -632,433 +650,381 @@ local function trackUi(conn)
 end
 
 local Targets = {}
-local ByKey = {}
 local KeyCount = {}
 local KeyMeta = {}
 local GroupCounts = {}
 local Watched = {}
+local WatchGroup = {}
 local totalTargets = 0
-local dirtyAll = true
-local dirtyKeys = {}
-local dirtyTargets = {}
 local namesDirty = true
 local rangeDirty = true
+local catalogDirty = true
 local resolvedCache = {}
-local rainbowColor = Color3.new(1, 0, 0)
-local lastRainbow = 0
-local lastRange = 0
+local lastRun = 0
+local PlayerChar = {}
+local PlayerConns = {}
+local RetryTries = {}
+local PRICE_NAMES = {"Price", "Value", "Cost", "Worth", "Cash"}
 
 local function markAll()
-	dirtyAll = true
-	resolvedCache = {}
-	namesDirty = true
+    resolvedCache = {}
+    namesDirty = true
 end
 
-local function markKey(key)
-	dirtyKeys[key] = true
-	resolvedCache[key] = nil
-	namesDirty = true
-end
-
-local function resolve(key, group)
-	local cached = resolvedCache[key]
-	if cached then return cached end
-	local g = Groups[group]
-	local o = Overrides[key] or {}
-	local r = {
-		Visible = Global.Enabled and (not TeamSet[group] or Global.SdrpEnabled) and g.Enabled and o.Enabled ~= false,
-		NameEsp = Global.NameEsp and g.NameEsp,
-		FillColor = o.FillColor or (Global.Rainbow and rainbowColor) or g.FillColor,
-		FillTransparency = o.FillTransparency or g.FillTransparency,
-		OutlineColor = o.OutlineColor or g.OutlineColor,
-		OutlineTransparency = o.OutlineTransparency or g.OutlineTransparency,
-	}
-	resolvedCache[key] = r
-	return r
+local function markKey()
+    markAll()
 end
 
 local function setIfChanged(obj, prop, value)
-	if obj[prop] ~= value then obj[prop] = value end
+    if obj[prop] ~= value then obj[prop] = value end
 end
 
-local function ensureNameGui(data)
-	local inst = data.Instance
-	-- Rebuild the tag if its target part went away (respawn, model changed)
-	if data.Gui then
-		local a = data.Gui.Adornee
-		if a and a.Parent and data.Gui.Parent == inst then return end
-		pcall(function() data.Gui:Destroy() end)
-		data.Gui, data.GuiLabel = nil, nil
-	end
+local function passesFilter(key)
+    local q = Global.FilterText
+    if not q or q == "" then return true end
+    local group, name = string.match(key, "^([^/]*)/(.*)$")
+    name = name or key
+    group = group or ""
+    local label = GroupLabel[group] or ""
+    return string.find(string.lower(name), q, 1, true) ~= nil
+        or string.find(string.lower(label), q, 1, true) ~= nil
+end
 
-	local adornee, offsetY
-	if inst:IsA("Model") then
-		adornee = inst.PrimaryPart or inst:FindFirstChild("HumanoidRootPart") or inst:FindFirstChildWhichIsA("BasePart", true)
-		local ok, _, size = pcall(inst.GetBoundingBox, inst)
-		offsetY = (ok and size and size.Y / 2 or 1) + 1
-	else
-		adornee = inst
-		offsetY = inst.Size.Y / 2 + 1
-	end
-	if not adornee then return end
+local function teamOK(group)
+    return not TeamSet[group] or Global.SdrpEnabled
+end
 
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "NameTag"
-	gui.Size = UDim2.fromOffset(200, 22)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
-	gui.AlwaysOnTop = Global.AlwaysOnTop
-	gui.Active = false
-	gui.ResetOnSpawn = false
-	gui.Adornee = adornee
-	gui.Enabled = false
+local function overrideNameOn(group)
+    local prefix = group .. "/"
+    for k, o in pairs(Overrides) do
+        if o.NameEsp == true and string.sub(k, 1, #prefix) == prefix then return true end
+    end
+    return false
+end
 
-	local label = Instance.new("TextLabel")
-	label.Name = "NameLabel"
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = FONT_BOLD
-	label.TextSize = 14
-	label.TextWrapped = false
-	label.Text = data.Name
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextStrokeTransparency = 0
-	label.TextStrokeColor3 = Color3.new(0, 0, 0)
-	label.Active = false
-	label.Interactable = false
-	label.Selectable = false
-	label.Parent = gui
-	gui.Parent = inst
+local function resolve(key, group)
+    local cached = resolvedCache[key]
+    if cached then return cached end
+    local g = Groups[group] or {}
+    local o = Overrides[key] or {}
+    local active = o.Enabled ~= false and passesFilter(key) and teamOK(group)
+    local r = {
+        HL = Global.Enabled and g.Enabled == true and active,
+        Name = Global.NameEsp and (o.NameEsp == true or (o.NameEsp == nil and g.NameEsp == true)) and active,
+        FillOn = Global.FillEnabled ~= false,
+        OutlineOn = Global.OutlineEnabled ~= false,
+        FillColor = o.FillColor or g.FillColor or Color3.new(1, 1, 1),
+        FillTransparency = o.FillTransparency or g.FillTransparency or 0.5,
+        OutlineColor = o.OutlineColor or g.OutlineColor or Color3.new(1, 1, 1),
+        OutlineTransparency = o.OutlineTransparency or g.OutlineTransparency or 0,
+    }
+    resolvedCache[key] = r
+    return r
+end
 
-	data.Gui = gui
-	data.GuiLabel = label
+local function formatMoney(v)
+    local s = string.format("%d", math.floor(v + 0.5))
+    local n
+    repeat
+        s, n = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1,%2")
+    until n == 0
+    return "$" .. s
+end
+
+local function readPrice(inst)
+    for _, n in ipairs(PRICE_NAMES) do
+        local a = inst:GetAttribute(n)
+        if type(a) == "number" then return a end
+    end
+    for _, n in ipairs(PRICE_NAMES) do
+        local c = inst:FindFirstChild(n)
+        if c and c:IsA("ValueBase") and type(c.Value) == "number" then return c.Value end
+    end
+    return nil
+end
+
+local function readLootName(inst)
+    local t = inst:FindFirstChild("Tag")
+    if t and t:IsA("ValueBase") and tostring(t.Value) ~= "" then return tostring(t.Value) end
+    return nil
+end
+
+local function anchorOf(inst)
+    if inst:IsA("Model") or inst:IsA("BasePart") then return inst end
+    for _, d in ipairs(inst:GetDescendants()) do
+        if d:IsA("BasePart") then return d end
+    end
+    return nil
+end
+
+local function posOf(anchor)
+    if anchor:IsA("Model") then return anchor:GetPivot().Position end
+    return anchor.Position
+end
+
+local function nameAdornee(anchor)
+    if anchor:IsA("BasePart") then return anchor end
+    return anchor.PrimaryPart or anchor:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function nameText(data)
+    local parts = {data.Name}
+    if data.Price then parts[#parts + 1] = formatMoney(data.Price) end
+    if Global.NameDistance and data.Dist then
+        parts[#parts + 1] = string.format("[%dm]", math.floor(data.Dist + 0.5))
+    end
+    return table.concat(parts, "  ")
+end
+
+local function setCounted(data, on)
+    if on == data.Counted then return end
+    data.Counted = on
+    local key = data.Key
+    if on then
+        KeyCount[key] = (KeyCount[key] or 0) + 1
+        if not KeyMeta[key] then KeyMeta[key] = {Group = data.Group, Name = data.Name} end
+        GroupCounts[data.Group] = (GroupCounts[data.Group] or 0) + 1
+        totalTargets = totalTargets + 1
+    else
+        local n = (KeyCount[key] or 1) - 1
+        if n <= 0 then
+            KeyCount[key] = nil
+            KeyMeta[key] = nil
+        else
+            KeyCount[key] = n
+        end
+        GroupCounts[data.Group] = math.max(0, (GroupCounts[data.Group] or 1) - 1)
+        totalTargets = math.max(0, totalTargets - 1)
+    end
+    namesDirty = true
+    catalogDirty = true
+end
+
+local function makeNameTag(data)
+    local adornee = nameAdornee(data.Anchor)
+    if not adornee then return nil end
+    local height = 1
+    if data.Anchor:IsA("Model") then
+        local ok, _, size = pcall(data.Anchor.GetBoundingBox, data.Anchor)
+        height = (ok and size and size.Y or 2) / 2 + 1
+    else
+        height = data.Anchor.Size.Y / 2 + 1
+    end
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "NameTag"
+    gui.Size = UDim2.fromOffset(300, 30)
+    gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+    gui.AlwaysOnTop = true
+    gui.ResetOnSpawn = false
+    gui.Enabled = false
+    gui.Adornee = adornee
+    local label = Instance.new("TextLabel")
+    label.Name = "Name"
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = FONT_BOLD
+    label.TextSize = 14
+    label.TextScaled = false
+    label.TextWrapped = false
+    label.TextTruncate = Enum.TextTruncate.None
+    label.TextStrokeTransparency = 0
+    label.TextStrokeColor3 = Color3.new(0, 0, 0)
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.Text = data.Name
+    label.Parent = gui
+    gui.Parent = adornee
+    data.Gui = gui
+    data.GuiLabel = label
+    return gui
+end
+
+local function applyHighlight(data, r)
+    if r.HL and data.InRange then
+        local hl = data.Highlight
+        if not hl then
+            hl = Instance.new("Highlight")
+            hl.Name = "EspHighlight"
+            hl.Enabled = false
+            hl.Adornee = data.Anchor
+            hl.Parent = data.Anchor
+            data.Highlight = hl
+        end
+        setIfChanged(hl, "Enabled", true)
+        setIfChanged(hl, "FillColor", r.FillColor)
+        setIfChanged(hl, "OutlineColor", r.OutlineColor)
+        setIfChanged(hl, "FillTransparency", r.FillOn and r.FillTransparency or 1)
+        setIfChanged(hl, "OutlineTransparency", r.OutlineOn and r.OutlineTransparency or 1)
+        setIfChanged(hl, "DepthMode", Global.AlwaysOnTop and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded)
+    elseif data.Highlight then
+        setIfChanged(data.Highlight, "Enabled", false)
+    end
+end
+
+local function applyName(data, r)
+    if data.Gui and (not data.Gui.Parent or not data.Gui.Adornee or not data.Gui.Adornee.Parent) then
+        pcall(function() data.Gui:Destroy() end)
+        data.Gui = nil
+        data.GuiLabel = nil
+    end
+    if r.Name and data.InRange then
+        local gui = data.Gui or makeNameTag(data)
+        if gui then
+            setIfChanged(gui, "Enabled", true)
+            setIfChanged(data.GuiLabel, "TextColor3", r.FillColor)
+            setIfChanged(data.GuiLabel, "Text", nameText(data))
+        end
+    elseif data.Gui then
+        setIfChanged(data.Gui, "Enabled", false)
+    end
 end
 
 local function applyTarget(data)
-	local hl = data.Highlight
-	local r = resolve(data.Key, data.Group)
-	setIfChanged(hl, "Enabled", r.Visible and data.InRange)
-	setIfChanged(hl, "FillColor", r.FillColor)
-	setIfChanged(hl, "FillTransparency", r.FillTransparency)
-	setIfChanged(hl, "OutlineColor", r.OutlineColor)
-	local outlineOn = Global.OutlineEnabled == true
-	local outlineT = 1
-	if outlineOn then outlineT = r.OutlineTransparency end
-	setIfChanged(hl, "OutlineTransparency", outlineT)
-	if not outlineOn then
-		setIfChanged(hl, "OutlineColor", r.FillColor)
-	end
-	setIfChanged(hl, "DepthMode", Global.AlwaysOnTop and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded)
-	local showName = r.Visible and data.InRange and r.NameEsp == true
-	if showName then ensureNameGui(data) end
-	local gui = data.Gui
-	if gui then
-		setIfChanged(gui, "Enabled", showName)
-		setIfChanged(gui, "AlwaysOnTop", Global.AlwaysOnTop)
-		setIfChanged(data.GuiLabel, "TextColor3", r.FillColor)
-		setIfChanged(data.GuiLabel, "Text", data.Name)
-	end
+    local r = resolve(data.Key, data.Group)
+    setCounted(data, r.HL or r.Name)
+    applyHighlight(data, r)
+    applyName(data, r)
 end
 
 local function addTarget(inst, group, displayName, extra)
-	if Targets[inst] then return end
-	if not (inst:IsA("Model") or inst:IsA("BasePart")) then return end
-	local name = displayName or inst.Name
-	local key = group .. "/" .. name
-	local hl = Instance.new("Highlight")
-	hl.Name = "EspHighlight"
-	hl.Adornee = inst
-	hl.Parent = inst
-	Targets[inst] = {
-		Instance = inst,
-		Highlight = hl,
-		Group = group,
-		Name = name,
-		Key = key,
-		InRange = true,
-		Role = extra and extra.Role or inst.Name,
-		Username = extra and extra.Username or inst.Name,
-	}
-
-	local set = ByKey[key]
-	if not set then
-		set = {}
-		ByKey[key] = set
-	end
-	set[inst] = true
-
-	local n = KeyCount[key]
-	if n then
-		KeyCount[key] = n + 1
-	else
-		KeyCount[key] = 1
-		KeyMeta[key] = {Group = group, Name = name}
-	end
-	GroupCounts[group] = (GroupCounts[group] or 0) + 1
-	totalTargets = totalTargets + 1
-	dirtyTargets[inst] = true
-	namesDirty = true
-	rangeDirty = true
+    if Targets[inst] then return end
+    local anchor = anchorOf(inst)
+    if not anchor then return end
+    local name = displayName or (group == "Loot" and readLootName(inst)) or inst.Name
+    Targets[inst] = {
+        Instance = inst,
+        Anchor = anchor,
+        Group = group,
+        Name = name,
+        Key = group .. "/" .. name,
+        Role = extra and extra.Role or name,
+        Username = extra and extra.Username or inst.Name,
+        Price = group == "Loot" and readPrice(inst) or nil,
+        InRange = true,
+        Counted = false,
+    }
+    namesDirty = true
 end
 
 local function removeTarget(inst)
-	local data = Targets[inst]
-	if not data then return end
-	Targets[inst] = nil
-	dirtyTargets[inst] = nil
-
-	local set = ByKey[data.Key]
-	if set then
-		set[inst] = nil
-		if next(set) == nil then ByKey[data.Key] = nil end
-	end
-
-	local n = (KeyCount[data.Key] or 1) - 1
-	if n <= 0 then
-		KeyCount[data.Key] = nil
-		KeyMeta[data.Key] = nil
-	else
-		KeyCount[data.Key] = n
-	end
-	GroupCounts[data.Group] = (GroupCounts[data.Group] or 1) - 1
-	totalTargets = totalTargets - 1
-	namesDirty = true
-	pcall(function() data.Highlight:Destroy() end)
-	if data.Gui then pcall(function() data.Gui:Destroy() end) end
+    local data = Targets[inst]
+    if not data then return end
+    Targets[inst] = nil
+    setCounted(data, false)
+    if data.Highlight then pcall(function() data.Highlight:Destroy() end) end
+    if data.Gui then pcall(function() data.Gui:Destroy() end) end
+    namesDirty = true
 end
 
 local function unwatch(folder)
-	local conns = Watched[folder]
-	if not conns then return end
-	Watched[folder] = nil
-	for _, c in ipairs(conns) do c:Disconnect() end
+    local conns = Watched[folder]
+    if not conns then return end
+    Watched[folder] = nil
+    WatchGroup[folder] = nil
+    for _, c in ipairs(conns) do c:Disconnect() end
 end
 
 local function removeTree(inst)
-	if Watched[inst] then
-		unwatch(inst)
-		for _, child in ipairs(inst:GetChildren()) do removeTree(child) end
-	end
-	removeTarget(inst)
+    if Watched[inst] then
+        unwatch(inst)
+        for _, child in ipairs(inst:GetChildren()) do removeTree(child) end
+    end
+    removeTarget(inst)
 end
 
 local function watchFolder(folder, group)
-	if Watched[folder] then return end
-	local conns = {}
-	Watched[folder] = conns
-	local function handle(child)
-		if child:IsA("Folder") then
-			watchFolder(child, group)
-		else
-			addTarget(child, group)
-		end
-	end
-	for _, child in ipairs(folder:GetChildren()) do handle(child) end
-	conns[#conns + 1] = folder.ChildAdded:Connect(handle)
-	conns[#conns + 1] = folder.ChildRemoved:Connect(removeTree)
+    if Watched[folder] then return end
+    local conns = {}
+    Watched[folder] = conns
+    WatchGroup[folder] = group
+    local function handle(child)
+        if child:IsA("Folder") then
+            watchFolder(child, group)
+        else
+            addTarget(child, group)
+        end
+    end
+    for _, child in ipairs(folder:GetChildren()) do handle(child) end
+    conns[#conns + 1] = folder.ChildAdded:Connect(handle)
+    conns[#conns + 1] = folder.ChildRemoved:Connect(removeTree)
 end
 
-local function teamGroupFor(plr)
-	local t = plr.Team
-	if not t then return "Others" end
-	return TeamByLower[string.lower(t.Name)] or "Others"
+local function rescanWatched()
+    local list = {}
+    for folder, group in pairs(WatchGroup) do list[#list + 1] = {folder, group} end
+    for _, entry in ipairs(list) do
+        local folder, group = entry[1], entry[2]
+        if Watched[folder] then
+            for _, child in ipairs(folder:GetChildren()) do
+                if child:IsA("Folder") then
+                    if not Watched[child] then watchFolder(child, group) end
+                elseif not Targets[child] then
+                    addTarget(child, group)
+                end
+            end
+        end
+    end
 end
 
-local PlayerChar = {}
-local PlayerConns = {}
-
-local WantedCfg = {}
-
-function WantedCfg.get(plr)
-	local v = plr:FindFirstChild("WantedLevel")
-	if v and v:IsA("ValueBase") then
-		return tonumber(v.Value) or 0
-	end
-	return tonumber(plr:GetAttribute("WantedLevel")) or 0
-end
-
-local RetryTries = {}
-local function sdrpRefresh(plr)
-	if plr == LocalPlayer then return end
-	local want = plr.Character
-	if want and not want:IsA("Model") then want = nil end
-	local level = WantedCfg.get(plr)
-	local group = level > 0 and "Wanted" or teamGroupFor(plr)
-	if not group then want = nil end
-	local prev = PlayerChar[plr]
-	if prev and prev == want and Targets[prev] and Targets[prev].Group == group then
-		return
-	end
-	if prev then removeTarget(prev) end
-	PlayerChar[plr] = nil
-	if want and group and want.Parent then
-		local name = plr.DisplayName ~= "" and plr.DisplayName or plr.Name
-		local teamName = plr.Team and plr.Team.Name or "Civilian"
-		local roleText = level > 0 and ("Wanted " .. teamName) or teamName
-		addTarget(want, group, name, {
-			Role = roleText,
-			Username = plr.Name,
-		})
-		PlayerChar[plr] = want
-	elseif want and group then
-		local tries = (RetryTries[plr] or 0) + 1
-		if tries <= 20 then
-			RetryTries[plr] = tries
-			task.delay(0.1, function()
-				if plr.Parent and plr.Character == want then sdrpRefresh(plr) end
-			end)
-		end
-	end
-	if PlayerChar[plr] then RetryTries[plr] = nil end
-end
-
-local function sdrpWatchPlayer(plr)
-	if plr == LocalPlayer or PlayerConns[plr] then return end
-	local conns = {}
-	PlayerConns[plr] = conns
-	conns[#conns + 1] = plr.CharacterAdded:Connect(function() sdrpRefresh(plr) end)
-	conns[#conns + 1] = plr.CharacterRemoving:Connect(function()
-		local prev = PlayerChar[plr]
-		if prev then removeTarget(prev) end
-		PlayerChar[plr] = nil
-	end)
-	conns[#conns + 1] = plr:GetPropertyChangedSignal("Team"):Connect(function() sdrpRefresh(plr) end)
-	local function onWanted() sdrpRefresh(plr) end
-	conns[#conns + 1] = plr:GetAttributeChangedSignal("WantedLevel"):Connect(onWanted)
-	local function bindWanted(obj)
-		if obj.Name == "WantedLevel" and obj:IsA("ValueBase") then
-			conns[#conns + 1] = obj.Changed:Connect(onWanted)
-			onWanted()
-		end
-	end
-	for _, c in ipairs(plr:GetChildren()) do bindWanted(c) end
-	conns[#conns + 1] = plr.ChildAdded:Connect(bindWanted)
-	sdrpRefresh(plr)
-end
-
-local function sdrpUnwatchPlayer(plr)
-	local conns = PlayerConns[plr]
-	PlayerConns[plr] = nil
-	if conns then
-		for _, c in ipairs(conns) do c:Disconnect() end
-	end
-	local prev = PlayerChar[plr]
-	if prev then removeTarget(prev) end
-	PlayerChar[plr] = nil
+local function runAll()
+    local char = LocalPlayer.Character
+    local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
+    local origin = root and root.Position
+    for inst, data in pairs(Targets) do
+        if not inst.Parent or not data.Anchor.Parent then
+            removeTarget(inst)
+        else
+            local pos = posOf(data.Anchor)
+            data.Dist = origin and (pos - origin).Magnitude or nil
+            local g = Groups[data.Group] or {}
+            local maxD = (g.MaxDistance or 0) > 0 and g.MaxDistance or Global.MaxDistance
+            local inRange = true
+            if maxD > 0 and data.Dist then inRange = data.Dist <= maxD end
+            data.InRange = inRange
+            if data.Group == "Loot" then data.Price = readPrice(inst) end
+            applyTarget(data)
+        end
+    end
 end
 
 local function setGlobal(key, value)
-	if Global[key] == value then return end
-	Global[key] = value
-	if key == "MaxDistance" then rangeDirty = true end
-	markAll()
-	scheduleSave()
+    if Global[key] == value then return end
+    Global[key] = value
+    markAll()
+    scheduleSave()
 end
 
 local function setGroup(id, key, value)
-	local g = Groups[id]
-	if g[key] == value then return end
-	g[key] = value
-	if key == "Enabled" and value == true then
-		-- Turning a group on also clears per-item "off" overrides in it
-		local prefix = id .. "/"
-		for okey, o in pairs(Overrides) do
-			if o.Enabled == false and string.sub(okey, 1, #prefix) == prefix then
-				o.Enabled = nil
-			end
-		end
-	end
-	markAll()
-	scheduleSave()
+    local g = Groups[id]
+    if g[key] == value then return end
+    g[key] = value
+    if key == "Enabled" and value == true then
+        local prefix = id .. "/"
+        for okey, o in pairs(Overrides) do
+            if o.Enabled == false and string.sub(okey, 1, #prefix) == prefix then
+                o.Enabled = nil
+            end
+        end
+    end
+    markAll()
+    scheduleSave()
 end
 
 local function setOverride(key, field, value)
-	local o = Overrides[key]
-	if not o then
-		o = {}
-		Overrides[key] = o
-	end
-	if o[field] == value then return end
-	o[field] = value
-	markKey(key)
-	scheduleSave()
+    local o = Overrides[key]
+    if not o then
+        o = {}
+        Overrides[key] = o
+    end
+    if o[field] == value then return end
+    o[field] = value
+    markKey(key)
+    scheduleSave()
 end
 
 local function setWarn(key, value)
-	if Warn[key] == value then return end
-	Warn[key] = value
-	scheduleSave()
-end
-
-local function flush()
-	if dirtyAll then
-		dirtyAll = false
-		dirtyKeys = {}
-		dirtyTargets = {}
-		resolvedCache = {}
-		for _, data in pairs(Targets) do applyTarget(data) end
-		return
-	end
-	if next(dirtyKeys) ~= nil then
-		local keys = dirtyKeys
-		dirtyKeys = {}
-		for key in pairs(keys) do
-			local set = ByKey[key]
-			if set then
-				for inst in pairs(set) do
-					local d = Targets[inst]
-					if d then applyTarget(d) end
-				end
-			end
-		end
-	end
-	if next(dirtyTargets) ~= nil then
-		local pending = dirtyTargets
-		dirtyTargets = {}
-		for inst in pairs(pending) do
-			local d = Targets[inst]
-			if d then applyTarget(d) end
-		end
-	end
-end
-
-local function updateRange()
-	local maxD = Global.MaxDistance
-	local origin = nil
-	if maxD > 0 then
-		local char = LocalPlayer.Character
-		local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
-		origin = root and root.Position
-	end
-	for _, data in pairs(Targets) do
-		local inst = data.Instance
-		local inRange = true
-		if maxD > 0 and origin and inst.Parent then
-			local pos
-			if inst:IsA("Model") then
-				pos = inst:GetPivot().Position
-			else
-				pos = inst.Position
-			end
-			inRange = (pos - origin).Magnitude <= maxD
-		end
-		if data.InRange ~= inRange then
-			data.InRange = inRange
-			local rr = resolve(data.Key, data.Group)
-			data.Highlight.Enabled = rr.Visible and inRange
-			if data.Gui then data.Gui.Enabled = data.Highlight.Enabled and rr.NameEsp == true end
-		end
-		if inRange and not data.Gui then
-			local rn = resolve(data.Key, data.Group)
-			if rn.NameEsp == true and rn.Visible then
-				ensureNameGui(data)
-				if data.Gui then
-					data.Gui.Enabled = true
-					data.GuiLabel.Text = data.Name
-					data.GuiLabel.TextColor3 = rn.FillColor
-				end
-			end
-		end
-	end
+    if Warn[key] == value then return end
+    Warn[key] = value
+    scheduleSave()
 end
 
 local drag = nil
@@ -1327,7 +1293,7 @@ local function makeCard(parent, title, desc, collapsible)
 		BorderSizePixel = 0,
 		Parent = head,
 	}, {Corner(2)})
-	Label({
+		local titleLabel = Label({
 		Text = string.upper(title),
 		Font = FONT_BOLD,
 		TextSize = 10,
@@ -1379,7 +1345,7 @@ local function makeCard(parent, title, desc, collapsible)
 			Parent = card,
 		})
 	end
-	return card
+		return card, titleLabel
 end
 
 local function makeSlider(parent, text, minV, maxV, decimals, getValue, setValue, gradientFn)
@@ -1608,7 +1574,7 @@ local function makeToggle(parent, text, getValue, setValue)
 		LayoutOrder = nextOrder(parent),
 		Parent = parent,
 	}, {Corner(6)})
-	Label({Text = text, Size = UDim2.new(1, -52, 1, 0), Parent = btn})
+	local toggleLabel = Label({Text = type(text) == "function" and text() or text, Size = UDim2.new(1, -52, 1, 0), Parent = btn})
 	local rail = New("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
@@ -1627,6 +1593,7 @@ local function makeToggle(parent, text, getValue, setValue)
 	}, {Corner(7)})
 
 	local function render()
+		if type(text) == "function" then toggleLabel.Text = text() end
 		local on = getValue() == true
 		play(rail, TI_FAST, {BackgroundColor3 = on and Theme.Accent or Theme.Off})
 		play(knob, TI_FAST, {Position = UDim2.new(0, on and 21 or 3, 0.5, 0)})
@@ -1900,20 +1867,143 @@ addRender(makeToggle(highlightCard, "Enable highlights",
 addRender(makeToggle(highlightCard, "Always on top (through walls)",
 	function() return Global.AlwaysOnTop end,
 	function(v) setGlobal("AlwaysOnTop", v) end))
+addRender(makeToggle(highlightCard, "Fill",
+	function() return Global.FillEnabled ~= false end,
+	function(v) setGlobal("FillEnabled", v) end))
 addRender(makeToggle(highlightCard, "Outline",
 	function() return Global.OutlineEnabled end,
 	function(v) setGlobal("OutlineEnabled", v) end))
-addRender(makeToggle(highlightCard, "Rainbow fill color",
-	function() return Global.Rainbow end,
-	function(v) setGlobal("Rainbow", v) end))
 addRender(makeToggle(highlightCard, "Name ESP (all features)",
 	function() return Global.NameEsp end,
 	function(v) setGlobal("NameEsp", v) end))
+addRender(makeToggle(highlightCard, "Show distance",
+	function() return Global.NameDistance end,
+	function(v) setGlobal("NameDistance", v) end))
+
 
 local rangeCard = makeCard(pageESP, "Range", "Highlights beyond this distance are hidden. 0 means unlimited.")
 addRender(makeSlider(rangeCard, "Max distance", 0, 5000, 0,
 	function() return Global.MaxDistance end,
 	function(v) setGlobal("MaxDistance", v) end))
+
+local searchCard = makeCard(pageESP, "Search", "Type to see matching names and groups. Tap a suggestion to filter.")
+local filterBox = New("TextBox", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = Theme.Input,
+	BorderSizePixel = 0,
+	ClearTextOnFocus = false,
+	PlaceholderText = "e.g. cash, gold, safe",
+	PlaceholderColor3 = Theme.Muted,
+	Text = Global.FilterText or "",
+	Font = FONT_MED,
+	TextSize = 12,
+	TextColor3 = Theme.Text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	LayoutOrder = nextOrder(searchCard),
+	Parent = searchCard,
+}, {Corner(8), Pad(10, 0, 10, 0)})
+local suggestHolder = New("Frame", {
+	Size = UDim2.new(1, 0, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundTransparency = 1,
+	Visible = false,
+	LayoutOrder = nextOrder(searchCard),
+	Parent = searchCard,
+}, {New("UIListLayout", {Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder})})
+local lastPicked = nil
+
+local function trimLower(s)
+	return string.lower((string.gsub(s, "^%s*(.-)%s*$", "%1")))
+end
+
+local catalogCache = nil
+local function suggestionCatalog()
+    if catalogCache and not catalogDirty then return catalogCache end
+    local list, seen = {}, {}
+    local function add(text, group, kind)
+        local lower = string.lower(text)
+        if lower == "" or seen[lower] then return end
+        seen[lower] = true
+        list[#list + 1] = {Text = text, Lower = lower, Group = group, Kind = kind}
+    end
+    for _, id in ipairs(ALL_GROUP_IDS) do
+        if GroupLabel[id] then add(GroupLabel[id], id, "group") end
+    end
+    for _, meta in pairs(KeyMeta) do add(meta.Name, meta.Group, "name") end
+    table.sort(list, function(a, b) return a.Lower < b.Lower end)
+    catalogCache = list
+    catalogDirty = false
+    return list
+end
+
+local function clearSuggestions()
+	for _, c in ipairs(suggestHolder:GetChildren()) do
+		if c:IsA("TextButton") then c:Destroy() end
+	end
+	suggestHolder.Visible = false
+end
+
+local function pickSuggestion(e)
+	lastPicked = e.Text
+	filterBox.Text = e.Text
+	setGlobal("FilterText", e.Lower)
+	clearSuggestions()
+end
+
+local function showSuggestions(q)
+	clearSuggestions()
+	if q == "" then return end
+	local prefix, contains = {}, {}
+	for _, e in ipairs(suggestionCatalog()) do
+		if string.sub(e.Lower, 1, #q) == q then
+			prefix[#prefix + 1] = e
+		elseif string.find(e.Lower, q, 1, true) then
+			contains[#contains + 1] = e
+		end
+	end
+	local matches = {}
+	for _, e in ipairs(prefix) do matches[#matches + 1] = e end
+	for _, e in ipairs(contains) do matches[#matches + 1] = e end
+	local n = math.min(#matches, 8)
+	for i = 1, n do
+		local e = matches[i]
+		local shownText = e.Kind == "group" and (e.Text .. "  (group)") or (e.Text .. "  ·  " .. (GroupLabel[e.Group] or ""))
+		local b = New("TextButton", {
+			Size = UDim2.new(1, 0, 0, 24),
+			BackgroundColor3 = Theme.Input,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = shownText,
+			Font = FONT_MED,
+			TextSize = 11,
+			TextColor3 = Theme.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			LayoutOrder = i,
+			Parent = suggestHolder,
+		}, {Corner(6), Pad(8, 0, 8, 0)})
+		b.MouseButton1Click:Connect(function() pickSuggestion(e) end)
+	end
+	suggestHolder.Visible = n > 0
+end
+
+filterBox:GetPropertyChangedSignal("Text"):Connect(function()
+    local text = filterBox.Text
+    if lastPicked and text == lastPicked then
+        clearSuggestions()
+        return
+    end
+    local q = trimLower(text)
+    if q == "" then
+        clearSuggestions()
+        return
+    end
+    showSuggestions(q)
+end)
+
+filterBox.FocusLost:Connect(function()
+    lastPicked = nil
+    setGlobal("FilterText", trimLower(filterBox.Text))
+end)
 
 local othersCard = makeCard(pageESP, "Universal Highlighter", "Highlights every player, including anyone not on a listed team.")
 addRender(makeToggle(othersCard, "Enabled for other teams",
@@ -1951,6 +2041,7 @@ local selectedGroup = nil
 local npcGroup = GROUP_IDS[1]
 local nameRows = {}
 local editorBody
+local editorResetBtn
 local editorPlaceholder
 local editorTitle
 
@@ -2026,7 +2117,7 @@ scrollers[#scrollers + 1] = listFrame
 
 local listVisibleCount = 0
 local emptyLabel = Label({
-	Text = "No NPCs found in this group yet.",
+	Text = "No entries found in this group yet.",
 	TextSize = 11,
 	TextColor3 = Theme.Muted,
 	Size = UDim2.new(1, 0, 0, 20),
@@ -2048,7 +2139,12 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	namesDirty = true
 end)
 
-local editorCard = makeCard(pageNPC, "Selected NPC")
+local function kindName()
+    local g = selectedGroup or npcGroup
+    return LIVING_LOOKUP[g] and "living" or "object"
+end
+
+local editorCard, editorHeader = makeCard(pageNPC, "Selected Object")
 editorTitle = Label({
 	Text = "",
 	Font = FONT_BOLD,
@@ -2058,7 +2154,7 @@ editorTitle = Label({
 	Parent = editorCard,
 })
 editorPlaceholder = Label({
-	Text = "Select an NPC from the list above to customize it.",
+	Text = "Select an entry from the list above to customize it.",
 	TextSize = 11,
 	TextColor3 = Theme.Muted,
 	TextWrapped = true,
@@ -2077,6 +2173,17 @@ editorBody = New("Frame", {
 }, {
 	New("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}),
 })
+
+local function getSelName()
+    if not selectedKey then return false end
+    local o = Overrides[selectedKey]
+    if o and o.NameEsp ~= nil then return o.NameEsp end
+    return Groups[selectedGroup] and Groups[selectedGroup].NameEsp or false
+end
+
+local function setSelName(v)
+    if selectedKey then setOverride(selectedKey, "NameEsp", v) end
+end
 
 local function getSelEnabled()
 	if not selectedKey then return false end
@@ -2104,7 +2211,8 @@ local function selSet(field)
 	end
 end
 
-addRender(makeToggle(editorBody, "Enabled for this NPC", getSelEnabled, setSelEnabled))
+addRender(makeToggle(editorBody, function() return "Enabled for this " .. kindName() end, getSelEnabled, setSelEnabled))
+addRender(makeToggle(editorBody, function() return "Name ESP for this " .. kindName() end, getSelName, setSelName))
 makeDivider(editorBody)
 makeSubtitle(editorBody, "Fill")
 addRender(makeColorRow(editorBody, "Fill color", selGet("FillColor"), function(c) setOverride(selectedKey, "FillColor", quantize(c)) end))
@@ -2114,7 +2222,7 @@ makeSubtitle(editorBody, "Outline")
 addRender(makeColorRow(editorBody, "Outline color", selGet("OutlineColor"), function(c) setOverride(selectedKey, "OutlineColor", quantize(c)) end))
 addRender(makeSlider(editorBody, "Outline transparency", 0, 1, 2, selGet("OutlineTransparency"), selSet("OutlineTransparency")))
 makeDivider(editorBody)
-makeButton(editorBody, "Reset this NPC to group default", function()
+editorResetBtn = makeButton(editorBody, "Reset this to group default", function()
 	if not selectedKey then return end
 	Overrides[selectedKey] = nil
 	markKey(selectedKey)
@@ -2124,7 +2232,14 @@ end)
 
 local function selectName(key)
 	selectedKey = key
-	selectedGroup = key and KeyMeta[key] and KeyMeta[key].Group or nil
+		selectedGroup = key and KeyMeta[key] and KeyMeta[key].Group or nil
+	if editorHeader then
+		local living = LIVING_LOOKUP[selectedGroup or npcGroup] == true
+		editorHeader.Text = living and "SELECTED LIVING" or "SELECTED OBJECT"
+	end
+	local kind = kindName()
+	editorPlaceholder.Text = "Select a " .. kind .. " from the list above to customize it."
+	editorResetBtn.Text = "Reset this " .. kind .. " to group default"
 	local has = key ~= nil
 	editorBody.Visible = has
 	editorPlaceholder.Visible = not has
@@ -2266,7 +2381,7 @@ for _, id in ipairs(STAT_IDS) do
 end
 
 local espGroup = GROUP_IDS[1]
-local groupCard = makeCard(pageNPC, "Group defaults", "Applies to every NPC in the selected group unless that NPC has its own override.", true)
+local groupCard = makeCard(pageNPC, "Group defaults", "Applies to every entry in the selected group unless it has its own override.", true)
 local espLiving, espObjects = LIVING_IDS[1], OBJECT_IDS[1]
 local espLivingSeg, espObjectsSeg
 local function setEspCategory(cat)
@@ -2302,6 +2417,9 @@ addRender(makeToggle(groupCard, "Enabled for this group",
 addRender(makeToggle(groupCard, "Name ESP for this group",
 	function() return Groups[espGroup].NameEsp end,
 	function(v) setGroup(espGroup, "NameEsp", v) end))
+addRender(makeSlider(groupCard, "Max distance (0 = use global)", 0, 5000, 0,
+    function() return Groups[espGroup].MaxDistance end,
+    function(v) setGroup(espGroup, "MaxDistance", v) end))
 makeDivider(groupCard)
 makeSubtitle(groupCard, "Fill")
 addRender(makeColorRow(groupCard, "Fill color", gGet("FillColor"), function(c) setGroup(espGroup, "FillColor", quantize(c)) end))
@@ -2424,7 +2542,7 @@ local function makeChoiceGrid(parent, options, initial, onChange)
 	end
 end
 
-local warnCard = makeCard(pageESP, "Proximity warning", "Shows a message at the top of the screen when a chosen team or NPC is close to you.", true)
+local warnCard = makeCard(pageESP, "Proximity warning", "Shows a message at the top of the screen when a chosen team or entry is close to you.", true)
 addRender(makeToggle(warnCard, "Enable warning",
 	function() return Warn.Enabled end,
 	function(v) setWarn("Enabled", v) end))
@@ -3152,16 +3270,6 @@ makeButton(panelCard, "Unload script (stop everything)", function()
 	api.Unload()
 end)
 
--- Diagnostic: prints what the highlighter found (check the console, press F9)
-task.delay(5, function()
-	if unloaded then return end
-	print("[HLESP] mode=" .. tostring(CreatorName) .. " global.Enabled=" .. tostring(Global.Enabled) .. " sdrp=" .. tostring(Global.SdrpEnabled))
-	for _, id in ipairs(ALL_GROUP_IDS) do
-		local g = Groups[id]
-		print(string.format("[HLESP] %s count=%d enabled=%s", id, GroupCounts[id] or 0, tostring(g and g.Enabled)))
-	end
-end)
-
 local lastStats = ""
 local function updateStats()
 	local parts = {tostring(totalTargets)}
@@ -3311,36 +3419,36 @@ local reconcileSdrp = UI.reconcileSdrp
 local updateSdrpStats = UI.updateSdrpStats
 
 local function closeGui()
-	if not guiAlive then return end
-	guiAlive = false
-	drag = nil
-	setScrolling(true)
-	for _, c in ipairs(UiConns) do pcall(function() c:Disconnect() end) end
-	UiConns = {}
-	pcall(function() Gui:Destroy() end)
+    if not guiAlive then return end
+    guiAlive = false
+    drag = nil
+    setScrolling(true)
+    for _, c in ipairs(UiConns) do pcall(function() c:Disconnect() end) end
+    UiConns = {}
+    pcall(function() Gui:Destroy() end)
 end
 
 local function unload()
-	if unloaded then return end
-	unloaded = true
-	closeGui()
-	fpsStop()
-	local watched = {}
-	for plr in pairs(PlayerConns) do watched[#watched + 1] = plr end
-	for _, plr in ipairs(watched) do sdrpUnwatchPlayer(plr) end
-	for _, c in ipairs(EngineConns) do pcall(function() c:Disconnect() end) end
-	EngineConns = {}
-	local folders = {}
-	for folder in pairs(Watched) do folders[#folders + 1] = folder end
-	for _, folder in ipairs(folders) do unwatch(folder) end
-	local list = {}
-	for inst in pairs(Targets) do list[#list + 1] = inst end
-	for _, inst in ipairs(list) do removeTarget(inst) end
-	if saveDirty then
-		saveDirty = false
-		saveNow()
-	end
-	if env.HighlighterESP == api then env.HighlighterESP = nil end
+    if unloaded then return end
+    unloaded = true
+    closeGui()
+    fpsStop()
+    local watched = {}
+    for plr in pairs(PlayerConns) do watched[#watched + 1] = plr end
+    for _, plr in ipairs(watched) do sdrpUnwatchPlayer(plr) end
+    for _, c in ipairs(EngineConns) do pcall(function() c:Disconnect() end) end
+    EngineConns = {}
+    local folders = {}
+    for folder in pairs(Watched) do folders[#folders + 1] = folder end
+    for _, folder in ipairs(folders) do unwatch(folder) end
+    local list = {}
+    for inst in pairs(Targets) do list[#list + 1] = inst end
+    for _, inst in ipairs(list) do removeTarget(inst) end
+    if saveDirty then
+        saveDirty = false
+        saveNow()
+    end
+    if env.HighlighterESP == api then env.HighlighterESP = nil end
 end
 
 api.CloseGui = closeGui
@@ -3354,32 +3462,31 @@ local lastWarn = 0
 local WARN_STEP = 0.1
 
 local function ensureWarnLabel()
-	if WarnLabel then return WarnLabel end
-	WarnLabel = New("TextLabel", {
-		Name = "ProximityWarning",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 90),
-		Size = UDim2.fromOffset(900, 160),
-		BackgroundTransparency = 1,
-		Font = FONT_BOLD,
-		TextWrapped = true,
-		RichText = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Visible = false,
-		ZIndex = 50,
-		Parent = Gui,
-	})
-	return WarnLabel
+    if WarnLabel then return WarnLabel end
+    WarnLabel = New("TextLabel", {
+        Name = "ProximityWarning",
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 90),
+        Size = UDim2.fromOffset(900, 160),
+        BackgroundTransparency = 1,
+        Font = FONT_BOLD,
+        TextWrapped = true,
+        RichText = true,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Visible = false,
+        ZIndex = 50,
+        Parent = Gui,
+    })
+    return WarnLabel
 end
 
 local function warnNameText(data)
-	if Warn.Info == "Role" then return data.Role or data.Name end
-	if Warn.Info == "Name" then return data.Username or data.Name end
-	return data.Name
+    if Warn.Info == "Role" then return data.Role or data.Name end
+    if Warn.Info == "Name" then return data.Username or data.Name end
+    return data.Name
 end
 
--- Factors from meters. A unit typed after {radius} or {distance} converts the number.
 local UNIT_FACTORS = {
 	m = 1, meter = 1, meters = 1,
 	cm = 100,
@@ -3432,7 +3539,6 @@ local function xmlEscape(s)
 	return out
 end
 
--- Colors the text with a team's color (rich text)
 local function colorTag(color, text)
 	local r = math.floor(color.R * 255 + 0.5)
 	local g = math.floor(color.G * 255 + 0.5)
@@ -3440,31 +3546,28 @@ local function colorTag(color, text)
 	return string.format('<font color="rgb(%d,%d,%d)">%s</font>', r, g, b, text)
 end
 
-local function updateWarning()
-	local label = ensureWarnLabel()
-	local char = LocalPlayer.Character
-	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
-	local matches = {}
-	if Warn.Enabled and root and next(Warn.Groups) ~= nil then
-		local origin = root.Position
-		for _, data in pairs(Targets) do
-			local inst = data.Instance
-			if Warn.Groups[data.Group] and inst.Parent then
-				local pos = inst:IsA("Model") and inst:GetPivot().Position or inst.Position
-				local d = (pos - origin).Magnitude / Warn.StudsPerMeter
-				if d <= Warn.Radius then
-					matches[#matches + 1] = {data = data, d = d}
-				end
-			end
-		end
-	end
-	if #matches == 0 then
-		label.Visible = false
-		return
-	end
-	table.sort(matches, function(a, b) return a.d < b.d end)
 
-	-- Group matches: same team (and same role when showing roles) become one line
+local function updateWarning()
+    local label = ensureWarnLabel()
+    if not Warn.Enabled or next(Warn.Groups) == nil then
+        label.Visible = false
+        return
+    end
+    local matches = {}
+    for _, data in pairs(Targets) do
+        if Warn.Groups[data.Group] and data.Dist then
+            local d = data.Dist / Warn.StudsPerMeter
+            if d <= Warn.Radius then
+                matches[#matches + 1] = {data = data, d = d}
+            end
+        end
+    end
+    if #matches == 0 then
+        label.Visible = false
+        return
+    end
+table.sort(matches, function(a, b) return a.d < b.d end)
+
 	local buckets, byKey = {}, {}
 	for _, m in ipairs(matches) do
 		local data = m.data
@@ -3513,43 +3616,102 @@ local function updateWarning()
 	label.TextStrokeTransparency = Warn.OutlineEnabled and 0 or 1
 	label.TextStrokeColor3 = Warn.OutlineColor
 	label.Visible = true
+
 end
 
-trackEngine(RunService.Heartbeat:Connect(function()
-	local now = os.clock()
-	if now - lastWarn >= WARN_STEP then
-		lastWarn = now
-		local okW, errW = pcall(updateWarning)
-		if not okW then warn("[HLESP] warning error: " .. tostring(errW)) end
-	end
-	if Global.Rainbow and now - lastRainbow >= RAINBOW_STEP then
-		lastRainbow = now
-		rainbowColor = Color3.fromHSV((now * 0.12) % 1, 0.85, 1)
-		dirtyAll = true
-		resolvedCache = {}
-	end
+local function teamGroupFor(plr)
+	local t = plr.Team
+	if not t then return "Others" end
+	return TeamByLower[string.lower(t.Name)] or "Others"
+end
 
-	if rangeDirty or (Global.MaxDistance > 0 and now - lastRange >= RANGE_STEP) then
-		lastRange = now
-		rangeDirty = false
-		updateRange()
+local PlayerChar = {}
+local PlayerConns = {}
+
+local WantedCfg = {}
+
+function WantedCfg.get(plr)
+	local v = plr:FindFirstChild("WantedLevel")
+	if v and v:IsA("ValueBase") then
+		return tonumber(v.Value) or 0
 	end
+	return tonumber(plr:GetAttribute("WantedLevel")) or 0
+end
 
-	local okF, errF = pcall(flush)
-	if not okF then warn("[HLESP] flush error: " .. tostring(errF)) end
-
-	if guiAlive then
-		if namesDirty then
-			namesDirty = false
-			local okL, errL = pcall(reconcileList)
-			if not okL then warn("[HLESP] list error: " .. tostring(errL)) end
-			local okS, errS = pcall(reconcileSdrp)
-			if not okS then warn("[HLESP] sdrp list error: " .. tostring(errS)) end
+local RetryTries = {}
+local function sdrpRefresh(plr)
+	if plr == LocalPlayer then return end
+	local want = plr.Character
+	if want and not want:IsA("Model") then want = nil end
+	local level = WantedCfg.get(plr)
+	local group = level > 0 and "Wanted" or teamGroupFor(plr)
+	if not group then want = nil end
+	local prev = PlayerChar[plr]
+	if prev and prev == want and Targets[prev] and Targets[prev].Group == group then
+		return
+	end
+	if prev then removeTarget(prev) end
+	PlayerChar[plr] = nil
+	if want and group and want.Parent then
+		local name = plr.DisplayName ~= "" and plr.DisplayName or plr.Name
+		local teamName = plr.Team and plr.Team.Name or "Civilian"
+		local roleText = level > 0 and ("Wanted " .. teamName) or teamName
+		addTarget(want, group, name, {
+			Role = roleText,
+			Username = plr.Name,
+		})
+		PlayerChar[plr] = want
+	elseif want and group then
+		local tries = (RetryTries[plr] or 0) + 1
+		if tries <= 20 then
+			RetryTries[plr] = tries
+			task.delay(0.1, function()
+				if plr.Parent and plr.Character == want then sdrpRefresh(plr) end
+			end)
 		end
-		pcall(updateStats)
-		pcall(updateSdrpStats)
 	end
-end))
+	if PlayerChar[plr] then RetryTries[plr] = nil end
+end
+
+local function sdrpWatchPlayer(plr)
+	if plr == LocalPlayer or PlayerConns[plr] then return end
+	local conns = {}
+	PlayerConns[plr] = conns
+	conns[#conns + 1] = plr.CharacterAdded:Connect(function() sdrpRefresh(plr) end)
+	conns[#conns + 1] = plr.CharacterRemoving:Connect(function()
+		local prev = PlayerChar[plr]
+		if prev then removeTarget(prev) end
+		PlayerChar[plr] = nil
+	end)
+	conns[#conns + 1] = plr:GetPropertyChangedSignal("Team"):Connect(function() sdrpRefresh(plr) end)
+	local function onWanted() sdrpRefresh(plr) end
+	conns[#conns + 1] = plr:GetAttributeChangedSignal("WantedLevel"):Connect(onWanted)
+	local function bindWanted(obj)
+		if obj.Name == "WantedLevel" and obj:IsA("ValueBase") then
+			conns[#conns + 1] = obj.Changed:Connect(onWanted)
+			onWanted()
+		end
+	end
+	for _, c in ipairs(plr:GetChildren()) do bindWanted(c) end
+	conns[#conns + 1] = plr.ChildAdded:Connect(bindWanted)
+	sdrpRefresh(plr)
+end
+
+local function sdrpUnwatchPlayer(plr)
+	local conns = PlayerConns[plr]
+	PlayerConns[plr] = nil
+	if conns then
+		for _, c in ipairs(conns) do c:Disconnect() end
+	end
+	local prev = PlayerChar[plr]
+	if prev then removeTarget(prev) end
+	PlayerChar[plr] = nil
+end
+
+
+local function resyncPlayers()
+    for _, plr in ipairs(Players:GetPlayers()) do sdrpRefresh(plr) end
+end
 
 for _, g in ipairs(GROUPS) do
 	local folder = workspace:FindFirstChild(g.Folder)
@@ -3586,72 +3748,127 @@ local TeamsService = game:GetService("Teams")
 trackEngine(TeamsService.ChildAdded:Connect(recheckAllPlayers))
 trackEngine(TeamsService.ChildRemoved:Connect(recheckAllPlayers))
 
+
 local SAFE_GROUP = "Safes"
-local SAFE_HINT = "safe"
-local safeRoots = {}
+local SMOKE_GROUP = "Smoke"
+local SAFE_PATHS = {
+    "workspace.Lab.Facility.Main.L2.Suite.Safe",
+    "workspace.Bank.Tower.Ground.Safe",
+}
 
-local function containsSafe(name)
-	return string.find(string.lower(name), SAFE_HINT, 1, true) ~= nil
+local function getPath(path)
+    local cur = workspace
+    for seg in string.gmatch(path, "[^%.]+") do
+        if seg ~= "workspace" and cur then cur = cur:FindFirstChild(seg) end
+    end
+    return cur
 end
 
-local function findSafeContainers(building)
-	local found = {}
-	local interior = building:FindFirstChild("Interior")
-	if interior then
-		local exact = interior:FindFirstChild("Safe")
-		if exact then
-			found[1] = exact
-		else
-			for _, c in ipairs(interior:GetChildren()) do
-				if containsSafe(c.Name) and not c:IsA("BasePart") then
-					found[#found + 1] = c
-				end
-			end
-		end
-	end
-	if #found == 0 then
-		for _, d in ipairs(building:GetDescendants()) do
-			if (d:IsA("Folder") or d:IsA("Model")) and containsSafe(d.Name) then
-				found[#found + 1] = d
-			end
-		end
-	end
-	return found
+local function collectSafeSources()
+    local list = {}
+    for _, p in ipairs(SAFE_PATHS) do
+        local inst = getPath(p)
+        if inst then list[#list + 1] = inst end
+    end
+    local town = workspace:FindFirstChild("Town")
+    local buildings = town and town:FindFirstChild("Buildings")
+    if buildings then
+        for _, house in ipairs(buildings:GetChildren()) do
+            if house:IsA("Model") or house:IsA("Folder") then
+                local interior = house:FindFirstChild("Interior")
+                local safe = interior and interior:FindFirstChild("Safe")
+                if not safe then safe = house:FindFirstChild("Safe", true) end
+                if safe then list[#list + 1] = safe end
+            end
+        end
+    end
+    return list
 end
 
-local function scanBuilding(building)
-	if safeRoots[building] or not building:IsA("Instance") then return end
-	local list = {}
-	safeRoots[building] = list
-	for _, container in ipairs(findSafeContainers(building)) do
-		list[#list + 1] = container
-		watchFolder(container, SAFE_GROUP)
-	end
+local function collectSmokeDetectors()
+    local list = {}
+    local town = workspace:FindFirstChild("Town")
+    local buildings = town and town:FindFirstChild("Buildings")
+    if buildings then
+        local function addFrom(folder)
+            for _, c in ipairs(folder:GetChildren()) do
+                if c:IsA("Folder") then
+                    for _, cc in ipairs(c:GetChildren()) do list[#list + 1] = cc end
+                else
+                    list[#list + 1] = c
+                end
+            end
+        end
+        local top = buildings:FindFirstChild("SmokeDetectors")
+        if top then addFrom(top) end
+        for _, house in ipairs(buildings:GetChildren()) do
+            local f = house:FindFirstChild("SmokeDetectors")
+            if f then addFrom(f) end
+        end
+    end
+    return list
 end
 
-local function unscanBuilding(building)
-	local list = safeRoots[building]
-	safeRoots[building] = nil
-	if not list then return end
-	for _, container in ipairs(list) do removeTree(container) end
+local function syncSources()
+    local wanted = {}
+    for _, src in ipairs(collectSafeSources()) do wanted[src] = SAFE_GROUP end
+    for _, det in ipairs(collectSmokeDetectors()) do
+        if not wanted[det] then wanted[det] = SMOKE_GROUP end
+    end
+    local stale = {}
+    for inst, data in pairs(Targets) do
+        if (data.Group == SAFE_GROUP or data.Group == SMOKE_GROUP) and wanted[inst] ~= data.Group then
+            stale[#stale + 1] = inst
+        end
+    end
+    for _, inst in ipairs(stale) do removeTarget(inst) end
+    for inst, group in pairs(wanted) do
+        if not Targets[inst] then addTarget(inst, group) end
+    end
 end
+
+local function watchTown()
+    local town = workspace:FindFirstChild("Town")
+    if not town then return end
+    local buildings = town:FindFirstChild("Buildings")
+    if buildings then watchFolder(buildings, "Buildings") end
+    local cars = town:FindFirstChild("Cars")
+    if cars then watchFolder(cars, "Cars") end
+    local cameras = town:FindFirstChild("SecurityCameras")
+    if cameras then watchFolder(cameras, "Cameras") end
+end
+
+trackEngine(RunService.Heartbeat:Connect(function()
+    local now = os.clock()
+    if now - lastRun < 0.1 then return end
+    lastRun = now
+    local okR, errR = pcall(runAll)
+    if not okR then warn("[HLESP] update error: " .. tostring(errR)) end
+    local okW, errW = pcall(updateWarning)
+    if not okW then warn("[HLESP] warning error: " .. tostring(errW)) end
+    if guiAlive and namesDirty then
+        namesDirty = false
+        local okL, errL = pcall(reconcileList)
+        if not okL then warn("[HLESP] list error: " .. tostring(errL)) end
+        local okS, errS = pcall(reconcileSdrp)
+        if not okS then warn("[HLESP] player list error: " .. tostring(errS)) end
+    end
+    if guiAlive then
+        local okT, errT = pcall(updateStats)
+        if not okT then warn("[HLESP] stats error: " .. tostring(errT)) end
+        local okP, errP = pcall(updateSdrpStats)
+        if not okP then warn("[HLESP] stats error: " .. tostring(errP)) end
+    end
+end))
 
 task.spawn(function()
-	local town = workspace:WaitForChild("Town", 15)
-	if not town or unloaded then return end
-
-	local buildings = town:WaitForChild("Buildings", 15)
-	if buildings then
-		watchFolder(buildings, "Buildings")
-		for _, b in ipairs(buildings:GetChildren()) do scanBuilding(b) end
-		trackEngine(buildings.ChildAdded:Connect(scanBuilding))
-		trackEngine(buildings.ChildRemoved:Connect(unscanBuilding))
-	end
-
-	local cars = town:WaitForChild("Cars", 15)
-	if cars then watchFolder(cars, "Cars") end
-
-	local cameras = town:WaitForChild("SecurityCameras", 15)
-	if cameras then watchFolder(cameras, "Cameras") end
+    while not unloaded do
+        local okS, errS = pcall(function()
+            rescanWatched()
+            syncSources()
+            watchTown()
+        end)
+        if not okS then warn("[HLESP] scan error: " .. tostring(errS)) end
+        task.wait(2)
+    end
 end)
-
