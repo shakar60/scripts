@@ -682,27 +682,35 @@ local function setIfChanged(obj, prop, value)
 end
 
 local function ensureNameGui(data)
-	if data.Gui then return end
 	local inst = data.Instance
-	local adornee = inst
-	local offsetY = 2
+	-- Rebuild the tag if its target part went away (respawn, model changed)
+	if data.Gui then
+		local a = data.Gui.Adornee
+		if a and a.Parent and data.Gui.Parent == inst then return end
+		pcall(function() data.Gui:Destroy() end)
+		data.Gui, data.GuiLabel = nil, nil
+	end
+
+	local adornee, offsetY
 	if inst:IsA("Model") then
 		adornee = inst.PrimaryPart or inst:FindFirstChild("HumanoidRootPart") or inst:FindFirstChildWhichIsA("BasePart", true)
-		local okS, size = pcall(function() return inst:GetExtentsSize() end)
-		offsetY = (okS and size.Y / 2 or 2) + 1.5
+		local ok, _, size = pcall(inst.GetBoundingBox, inst)
+		offsetY = (ok and size and size.Y / 2 or 1) + 1
 	else
-		offsetY = inst.Size.Y / 2 + 1.5
+		adornee = inst
+		offsetY = inst.Size.Y / 2 + 1
 	end
 	if not adornee then return end
 
 	local gui = Instance.new("BillboardGui")
-	gui.Name = "NameEspGui"
-	gui.Size = UDim2.fromOffset(160, 22)
+	gui.Name = "NameTag"
+	gui.Size = UDim2.fromOffset(200, 22)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
 	gui.AlwaysOnTop = Global.AlwaysOnTop
 	gui.Active = false
 	gui.ResetOnSpawn = false
 	gui.Adornee = adornee
+	gui.Enabled = false
 
 	local label = Instance.new("TextLabel")
 	label.Name = "NameLabel"
@@ -710,8 +718,11 @@ local function ensureNameGui(data)
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = FONT_BOLD
 	label.TextSize = 14
+	label.TextWrapped = false
 	label.Text = data.Name
-	label.TextStrokeTransparency = 0.4
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0
+	label.TextStrokeColor3 = Color3.new(0, 0, 0)
 	label.Active = false
 	label.Interactable = false
 	label.Selectable = false
@@ -1035,6 +1046,17 @@ local function updateRange()
 			local rr = resolve(data.Key, data.Group)
 			data.Highlight.Enabled = rr.Visible and inRange
 			if data.Gui then data.Gui.Enabled = data.Highlight.Enabled and rr.NameEsp == true end
+		end
+		if inRange and not data.Gui then
+			local rn = resolve(data.Key, data.Group)
+			if rn.NameEsp == true and rn.Visible then
+				ensureNameGui(data)
+				if data.Gui then
+					data.Gui.Enabled = true
+					data.GuiLabel.Text = data.Name
+					data.GuiLabel.TextColor3 = rn.FillColor
+				end
+			end
 		end
 	end
 end
