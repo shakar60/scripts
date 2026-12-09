@@ -1,0 +1,997 @@
+-- fully made with deepseek, it detects existing teams in the game
+if game:GetService("CoreGui"):FindFirstChild("HighlighterUI") then
+    game:GetService("CoreGui").HighlighterUI:Destroy()
+end
+
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local LocalPlayer = Players.LocalPlayer
+
+local connections = {}
+local heartbeatConnection = nil
+local unloaded = false
+
+local function track(conn)
+    table.insert(connections, conn)
+    return conn
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "HighlighterUI"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 360, 0, 500)
+MainFrame.Position = UDim2.new(0.5, -180, 0.5, -250)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.ZIndex = 1
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Color3.fromRGB(90, 130, 255)
+Stroke.Thickness = 2
+Stroke.Parent = MainFrame
+
+local TopBar = Instance.new("Frame", MainFrame)
+TopBar.Size = UDim2.new(1, 0, 0, 40)
+TopBar.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+TopBar.BorderSizePixel = 0
+TopBar.ZIndex = 10
+TopBar.Parent = MainFrame
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 12)
+
+local Title = Instance.new("TextLabel", TopBar)
+Title.Size = UDim2.new(1, -90, 1, 0)
+Title.Position = UDim2.new(0, 14, 0, 0)
+Title.Text = "Player & Team Highlighter"
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 15
+Title.TextColor3 = Color3.fromRGB(240, 240, 255)
+Title.BackgroundTransparency = 1
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.ZIndex = 11
+
+local MinimizeBtn = Instance.new("TextButton", TopBar)
+MinimizeBtn.Size = UDim2.new(0, 28, 0, 28)
+MinimizeBtn.Position = UDim2.new(1, -68, 0.5, -14)
+MinimizeBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+MinimizeBtn.Text = "-"
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.TextSize = 18
+MinimizeBtn.TextColor3 = Color3.new(1, 1, 1)
+MinimizeBtn.ZIndex = 11
+Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 8)
+
+local CloseBtn = Instance.new("TextButton", TopBar)
+CloseBtn.Size = UDim2.new(0, 28, 0, 28)
+CloseBtn.Position = UDim2.new(1, -34, 0.5, -14)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 40, 40)
+CloseBtn.Text = "×"
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 18
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.ZIndex = 11
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
+
+local Content = Instance.new("Frame", MainFrame)
+Content.Size = UDim2.new(1, 0, 1, -40)
+Content.Position = UDim2.new(0, 0, 0, 40)
+Content.BackgroundTransparency = 1
+Content.ZIndex = 1
+
+local TabBar = Instance.new("Frame", Content)
+TabBar.Size = UDim2.new(1, -20, 0, 34)
+TabBar.Position = UDim2.new(0, 10, 0, 8)
+TabBar.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+TabBar.BorderSizePixel = 0
+TabBar.ZIndex = 2
+Instance.new("UICorner", TabBar).CornerRadius = UDim.new(0, 8)
+
+local TabLayout = Instance.new("UIListLayout", TabBar)
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+TabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+TabLayout.Padding = UDim.new(0, 4)
+
+local TeamTabBtn = Instance.new("TextButton", TabBar)
+TeamTabBtn.Size = UDim2.new(0.31, -4, 1, -6)
+TeamTabBtn.BackgroundColor3 = Color3.fromRGB(90, 130, 255)
+TeamTabBtn.Text = "Teams"
+TeamTabBtn.Font = Enum.Font.GothamBold
+TeamTabBtn.TextSize = 13
+TeamTabBtn.TextColor3 = Color3.new(1, 1, 1)
+TeamTabBtn.ZIndex = 3
+Instance.new("UICorner", TeamTabBtn).CornerRadius = UDim.new(0, 6)
+
+local PlayerTabBtn = Instance.new("TextButton", TabBar)
+PlayerTabBtn.Size = UDim2.new(0.31, -4, 1, -6)
+PlayerTabBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+PlayerTabBtn.Text = "Players"
+PlayerTabBtn.Font = Enum.Font.GothamBold
+PlayerTabBtn.TextSize = 13
+PlayerTabBtn.TextColor3 = Color3.new(1, 1, 1)
+PlayerTabBtn.ZIndex = 3
+Instance.new("UICorner", PlayerTabBtn).CornerRadius = UDim.new(0, 6)
+
+local SettingsTabBtn = Instance.new("TextButton", TabBar)
+SettingsTabBtn.Size = UDim2.new(0.31, -4, 1, -6)
+SettingsTabBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+SettingsTabBtn.Text = "Settings"
+SettingsTabBtn.Font = Enum.Font.GothamBold
+SettingsTabBtn.TextSize = 13
+SettingsTabBtn.TextColor3 = Color3.new(1, 1, 1)
+SettingsTabBtn.ZIndex = 3
+Instance.new("UICorner", SettingsTabBtn).CornerRadius = UDim.new(0, 6)
+
+local TeamPage = Instance.new("ScrollingFrame", Content)
+TeamPage.Size = UDim2.new(1, -20, 1, -100)
+TeamPage.Position = UDim2.new(0, 10, 0, 50)
+TeamPage.BackgroundTransparency = 1
+TeamPage.BorderSizePixel = 0
+TeamPage.ScrollBarThickness = 5
+TeamPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+TeamPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
+TeamPage.ZIndex = 2
+
+local TeamList = Instance.new("UIListLayout", TeamPage)
+TeamList.Padding = UDim.new(0, 6)
+TeamList.SortOrder = Enum.SortOrder.LayoutOrder
+
+local PlayerPage = Instance.new("ScrollingFrame", Content)
+PlayerPage.Size = UDim2.new(1, -20, 1, -150)
+PlayerPage.Position = UDim2.new(0, 10, 0, 100)
+PlayerPage.BackgroundTransparency = 1
+PlayerPage.BorderSizePixel = 0
+PlayerPage.ScrollBarThickness = 5
+PlayerPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+PlayerPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
+PlayerPage.Visible = false
+PlayerPage.ZIndex = 2
+
+local PlayerList = Instance.new("UIListLayout", PlayerPage)
+PlayerList.Padding = UDim.new(0, 6)
+PlayerList.SortOrder = Enum.SortOrder.LayoutOrder
+
+local SettingsPage = Instance.new("ScrollingFrame", Content)
+SettingsPage.Size = UDim2.new(1, -20, 1, -60)
+SettingsPage.Position = UDim2.new(0, 10, 0, 50)
+SettingsPage.BackgroundTransparency = 1
+SettingsPage.BorderSizePixel = 0
+SettingsPage.ScrollBarThickness = 5
+SettingsPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+SettingsPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SettingsPage.Visible = false
+SettingsPage.ZIndex = 2
+
+local SettingsList = Instance.new("UIListLayout", SettingsPage)
+SettingsList.Padding = UDim.new(0, 8)
+SettingsList.SortOrder = Enum.SortOrder.LayoutOrder
+
+local BulkActionsFrame = Instance.new("Frame", Content)
+BulkActionsFrame.Size = UDim2.new(1, -20, 0, 36)
+BulkActionsFrame.Position = UDim2.new(0, 10, 0, 50)
+BulkActionsFrame.BackgroundTransparency = 1
+BulkActionsFrame.Visible = false
+BulkActionsFrame.ZIndex = 2
+
+local BulkLayout = Instance.new("UIListLayout", BulkActionsFrame)
+BulkLayout.FillDirection = Enum.FillDirection.Horizontal
+BulkLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+BulkLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+BulkLayout.Padding = UDim.new(0, 8)
+
+local EnableAllBtn = Instance.new("TextButton", BulkActionsFrame)
+EnableAllBtn.Size = UDim2.new(0.48, -4, 1, 0)
+EnableAllBtn.BackgroundColor3 = Color3.fromRGB(40, 170, 80)
+EnableAllBtn.Text = "Enable All"
+EnableAllBtn.Font = Enum.Font.GothamBold
+EnableAllBtn.TextSize = 13
+EnableAllBtn.TextColor3 = Color3.new(1, 1, 1)
+EnableAllBtn.ZIndex = 3
+Instance.new("UICorner", EnableAllBtn).CornerRadius = UDim.new(0, 8)
+
+local DisableAllBtn = Instance.new("TextButton", BulkActionsFrame)
+DisableAllBtn.Size = UDim2.new(0.48, -4, 1, 0)
+DisableAllBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+DisableAllBtn.Text = "Disable All"
+DisableAllBtn.Font = Enum.Font.GothamBold
+DisableAllBtn.TextSize = 13
+DisableAllBtn.TextColor3 = Color3.new(1, 1, 1)
+DisableAllBtn.ZIndex = 3
+Instance.new("UICorner", DisableAllBtn).CornerRadius = UDim.new(0, 8)
+
+local StatusLabel = Instance.new("TextLabel", Content)
+StatusLabel.Size = UDim2.new(1, -20, 0, 24)
+StatusLabel.Position = UDim2.new(0, 10, 1, -30)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Text = "Ready"
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.TextSize = 12
+StatusLabel.TextColor3 = Color3.fromRGB(160, 160, 180)
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Center
+StatusLabel.ZIndex = 2
+
+local activeHighlights = {}
+local teamHighlightState = {}
+local teamButtons = {}
+local playerButtons = {}
+
+local settings = {
+    fillEnabled = true,
+    outlineEnabled = true,
+    fillColor = Color3.fromRGB(90, 130, 255),
+    outlineColor = Color3.fromRGB(90, 130, 255),
+    fillTransparency = 0.5,
+    outlineTransparency = 0,
+    nameESP = true,
+    nameColor = Color3.fromRGB(255, 255, 255),
+    nameSize = 14
+}
+
+local function setTab(mode)
+    TeamPage.Visible = mode == "teams"
+    PlayerPage.Visible = mode == "players"
+    SettingsPage.Visible = mode == "settings"
+    BulkActionsFrame.Visible = mode == "players"
+    TeamTabBtn.BackgroundColor3 = mode == "teams" and Color3.fromRGB(90, 130, 255) or Color3.fromRGB(50, 50, 60)
+    PlayerTabBtn.BackgroundColor3 = mode == "players" and Color3.fromRGB(90, 130, 255) or Color3.fromRGB(50, 50, 60)
+    SettingsTabBtn.BackgroundColor3 = mode == "settings" and Color3.fromRGB(90, 130, 255) or Color3.fromRGB(50, 50, 60)
+end
+
+track(TeamTabBtn.MouseButton1Click:Connect(function() setTab("teams") end))
+track(PlayerTabBtn.MouseButton1Click:Connect(function() setTab("players") end))
+track(SettingsTabBtn.MouseButton1Click:Connect(function() setTab("settings") end))
+
+local function getTeamColor(team)
+    if not team then return Color3.fromRGB(200, 200, 200) end
+    local ok, c = pcall(function() return team.TeamColor.Color end)
+    if ok and c then return c end
+    return Color3.fromRGB(200, 200, 200)
+end
+
+local function createHighlight(character, color, key)
+    if unloaded then return end
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    local existing = character:FindFirstChild("__HL_Inner")
+    if existing then existing:Destroy() end
+    local existingAd = character:FindFirstChild("__HL_Adornee")
+    if existingAd then existingAd:Destroy() end
+
+    local hl = Instance.new("Highlight")
+    hl.Name = "__HL_Inner"
+    hl.Adornee = character
+    hl.FillColor = settings.fillColor
+    hl.OutlineColor = settings.outlineColor
+    hl.FillTransparency = settings.fillEnabled and settings.fillTransparency or 1
+    hl.OutlineTransparency = settings.outlineEnabled and settings.outlineTransparency or 1
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Enabled = true
+    hl.Parent = character
+
+    if settings.nameESP and key then
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "__HL_Adornee"
+        billboard.Adornee = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+        billboard.Size = UDim2.new(0, 200, 0, 40)
+        billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+        billboard.AlwaysOnTop = true
+        billboard.Parent = character
+
+        local label = Instance.new("TextLabel", billboard)
+        label.Size = UDim2.new(1, 0, 1, 0)
+        label.BackgroundTransparency = 1
+        label.Text = key
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = settings.nameSize
+        label.TextColor3 = settings.nameColor
+        label.TextStrokeTransparency = 0.3
+        label.TextStrokeColor3 = Color3.new(0, 0, 0)
+    end
+end
+
+local function updateHighlightAppearance(character)
+    if unloaded then return end
+    if not character then return end
+    local hl = character:FindFirstChild("__HL_Inner")
+    if hl then
+        hl.FillColor = settings.fillColor
+        hl.OutlineColor = settings.outlineColor
+        hl.FillTransparency = settings.fillEnabled and settings.fillTransparency or 1
+        hl.OutlineTransparency = settings.outlineEnabled and settings.outlineTransparency or 1
+        hl.Enabled = true
+    end
+    local billboard = character:FindFirstChild("__HL_Adornee")
+    if billboard then
+        if settings.nameESP then
+            local label = billboard:FindFirstChildOfClass("TextLabel")
+            if label then
+                label.TextColor3 = settings.nameColor
+                label.TextSize = settings.nameSize
+            end
+        else
+            billboard:Destroy()
+        end
+    end
+end
+
+local function removeHighlight(character)
+    if not character then return end
+    local hl = character:FindFirstChild("__HL_Inner")
+    if hl then hl:Destroy() end
+    local billboard = character:FindFirstChild("__HL_Adornee")
+    if billboard then billboard:Destroy() end
+end
+
+local function reapplyPlayer(player)
+    if unloaded then return end
+    local key = activeHighlights[player]
+    if not key then return end
+    if player.Character then
+        removeHighlight(player.Character)
+        createHighlight(player.Character, key.color, key.label)
+    end
+end
+
+local function togglePlayerHighlight(player, color, labelText)
+    if unloaded then return false end
+    if player == LocalPlayer then return false end
+    local key = activeHighlights[player]
+    if key then
+        removeHighlight(player.Character)
+        activeHighlights[player] = nil
+        return false
+    else
+        activeHighlights[player] = {type = "player", color = color, label = labelText}
+        if player.Character then
+            createHighlight(player.Character, color, labelText)
+        end
+        return true
+    end
+end
+
+local function applyTeamHighlight(team, color, state)
+    if unloaded then return end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Team == team and plr ~= LocalPlayer then
+            if state then
+                activeHighlights[plr] = {type = "team", color = color, label = team.Name}
+                if plr.Character then
+                    createHighlight(plr.Character, color, team.Name)
+                end
+            else
+                local key = activeHighlights[plr]
+                if key and key.type == "team" then
+                    removeHighlight(plr.Character)
+                    activeHighlights[plr] = nil
+                end
+            end
+        end
+    end
+end
+
+local function makeButton(parent, text, color, callback, isOnCheck)
+    local btn = Instance.new("TextButton", parent)
+    btn.Size = UDim2.new(1, 0, 0, 40)
+    btn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.ZIndex = 3
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+    local stroke = Instance.new("UIStroke", btn)
+    stroke.Color = Color3.fromRGB(55, 55, 70)
+    stroke.Thickness = 1
+
+    local bar = Instance.new("Frame", btn)
+    bar.Size = UDim2.new(0, 4, 0, 24)
+    bar.Position = UDim2.new(0, 8, 0.5, -12)
+    bar.BackgroundColor3 = color
+    bar.BorderSizePixel = 0
+    bar.ZIndex = 4
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 2)
+
+    local label = Instance.new("TextLabel", btn)
+    label.Size = UDim2.new(1, -90, 1, 0)
+    label.Position = UDim2.new(0, 20, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 13
+    label.TextColor3 = Color3.fromRGB(230, 230, 240)
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 4
+
+    local toggleLabel = Instance.new("TextLabel", btn)
+    toggleLabel.Size = UDim2.new(0, 70, 1, 0)
+    toggleLabel.Position = UDim2.new(1, -75, 0, 0)
+    toggleLabel.BackgroundTransparency = 1
+    toggleLabel.Text = "OFF"
+    toggleLabel.Font = Enum.Font.GothamBold
+    toggleLabel.TextSize = 12
+    toggleLabel.TextColor3 = Color3.fromRGB(120, 120, 140)
+    toggleLabel.TextXAlignment = Enum.TextXAlignment.Right
+    toggleLabel.ZIndex = 4
+
+    track(btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(45, 45, 58)}):Play()
+    end))
+    track(btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(35, 35, 45)}):Play()
+    end))
+
+    track(btn.MouseButton1Click:Connect(function()
+        if unloaded then return end
+        callback()
+        local isOn = isOnCheck and isOnCheck() or false
+        toggleLabel.Text = isOn and "ON" or "OFF"
+        toggleLabel.TextColor3 = isOn and color or Color3.fromRGB(120, 120, 140)
+        bar.BackgroundColor3 = isOn and color or Color3.fromRGB(80, 80, 95)
+    end))
+
+    return btn, toggleLabel, bar
+end
+
+local function makeToggle(parent, text, initial, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, 0, 0, 36)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    frame.ZIndex = 3
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+    local stroke = Instance.new("UIStroke", frame)
+    stroke.Color = Color3.fromRGB(55, 55, 70)
+    stroke.Thickness = 1
+
+    local label = Instance.new("TextLabel", frame)
+    label.Size = UDim2.new(1, -70, 1, 0)
+    label.Position = UDim2.new(0, 14, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 13
+    label.TextColor3 = Color3.fromRGB(230, 230, 240)
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 4
+
+    local toggle = Instance.new("TextButton", frame)
+    toggle.Size = UDim2.new(0, 48, 0, 22)
+    toggle.Position = UDim2.new(1, -60, 0.5, -11)
+    toggle.BackgroundColor3 = initial and Color3.fromRGB(40, 170, 80) or Color3.fromRGB(80, 80, 95)
+    toggle.Text = initial and "ON" or "OFF"
+    toggle.Font = Enum.Font.GothamBold
+    toggle.TextSize = 11
+    toggle.TextColor3 = Color3.new(1, 1, 1)
+    toggle.AutoButtonColor = false
+    toggle.ZIndex = 4
+    Instance.new("UICorner", toggle).CornerRadius = UDim.new(0, 11)
+
+    local state = initial
+    track(toggle.MouseButton1Click:Connect(function()
+        if unloaded then return end
+        state = not state
+        toggle.BackgroundColor3 = state and Color3.fromRGB(40, 170, 80) or Color3.fromRGB(80, 80, 95)
+        toggle.Text = state and "ON" or "OFF"
+        callback(state)
+    end))
+
+    return frame
+end
+
+local function makeColorPicker(parent, text, initialColor, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, 0, 0, 56)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    frame.ZIndex = 3
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+    local stroke = Instance.new("UIStroke", frame)
+    stroke.Color = Color3.fromRGB(55, 55, 70)
+    stroke.Thickness = 1
+
+    local label = Instance.new("TextLabel", frame)
+    label.Size = UDim2.new(1, -120, 0, 16)
+    label.Position = UDim2.new(0, 14, 0, 6)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 12
+    label.TextColor3 = Color3.fromRGB(230, 230, 240)
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 4
+
+    local preview = Instance.new("Frame", frame)
+    preview.Size = UDim2.new(0, 28, 0, 28)
+    preview.Position = UDim2.new(0, 14, 0, 24)
+    preview.BackgroundColor3 = initialColor
+    preview.ZIndex = 4
+    Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 4)
+
+    local rBox = Instance.new("TextBox", frame)
+    rBox.Size = UDim2.new(0, 45, 0, 20)
+    rBox.Position = UDim2.new(0, 52, 0, 28)
+    rBox.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+    rBox.Text = tostring(math.floor(initialColor.R * 255))
+    rBox.Font = Enum.Font.Gotham
+    rBox.TextSize = 11
+    rBox.TextColor3 = Color3.new(1, 1, 1)
+    rBox.ZIndex = 4
+    Instance.new("UICorner", rBox).CornerRadius = UDim.new(0, 4)
+    track(rBox:GetPropertyChangedSignal("Text"):Connect(function()
+        rBox.Text = rBox.Text:gsub("[^%d]", "")
+    end))
+
+    local gBox = Instance.new("TextBox", frame)
+    gBox.Size = UDim2.new(0, 45, 0, 20)
+    gBox.Position = UDim2.new(0, 102, 0, 28)
+    gBox.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+    gBox.Text = tostring(math.floor(initialColor.G * 255))
+    gBox.Font = Enum.Font.Gotham
+    gBox.TextSize = 11
+    gBox.TextColor3 = Color3.new(1, 1, 1)
+    gBox.ZIndex = 4
+    Instance.new("UICorner", gBox).CornerRadius = UDim.new(0, 4)
+    track(gBox:GetPropertyChangedSignal("Text"):Connect(function()
+        gBox.Text = gBox.Text:gsub("[^%d]", "")
+    end))
+
+    local bBox = Instance.new("TextBox", frame)
+    bBox.Size = UDim2.new(0, 45, 0, 20)
+    bBox.Position = UDim2.new(0, 152, 0, 28)
+    bBox.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+    bBox.Text = tostring(math.floor(initialColor.B * 255))
+    bBox.Font = Enum.Font.Gotham
+    bBox.TextSize = 11
+    bBox.TextColor3 = Color3.new(1, 1, 1)
+    bBox.ZIndex = 4
+    Instance.new("UICorner", bBox).CornerRadius = UDim.new(0, 4)
+    track(bBox:GetPropertyChangedSignal("Text"):Connect(function()
+        bBox.Text = bBox.Text:gsub("[^%d]", "")
+    end))
+
+    local function apply()
+        if unloaded then return end
+        local r = math.clamp(tonumber(rBox.Text) or 0, 0, 255)
+        local g = math.clamp(tonumber(gBox.Text) or 0, 0, 255)
+        local b = math.clamp(tonumber(bBox.Text) or 0, 0, 255)
+        local c = Color3.fromRGB(r, g, b)
+        preview.BackgroundColor3 = c
+        callback(c)
+    end
+    track(rBox.FocusLost:Connect(apply))
+    track(gBox.FocusLost:Connect(apply))
+    track(bBox.FocusLost:Connect(apply))
+
+    return frame
+end
+
+local function makeSlider(parent, text, initial, minVal, maxVal, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, 0, 0, 48)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    frame.ZIndex = 3
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+    local stroke = Instance.new("UIStroke", frame)
+    stroke.Color = Color3.fromRGB(55, 55, 70)
+    stroke.Thickness = 1
+
+    local label = Instance.new("TextLabel", frame)
+    label.Size = UDim2.new(1, -80, 0, 16)
+    label.Position = UDim2.new(0, 14, 0, 6)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 12
+    label.TextColor3 = Color3.fromRGB(230, 230, 240)
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 4
+
+    local valueLabel = Instance.new("TextLabel", frame)
+    valueLabel.Size = UDim2.new(0, 50, 0, 16)
+    valueLabel.Position = UDim2.new(1, -64, 0, 6)
+    valueLabel.BackgroundTransparency = 1
+    valueLabel.Text = string.format("%.2f", initial)
+    valueLabel.Font = Enum.Font.GothamBold
+    valueLabel.TextSize = 12
+    valueLabel.TextColor3 = Color3.fromRGB(90, 130, 255)
+    valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+    valueLabel.ZIndex = 4
+
+    local track = Instance.new("Frame", frame)
+    track.Size = UDim2.new(1, -28, 0, 6)
+    track.Position = UDim2.new(0, 14, 0, 32)
+    track.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+    track.ZIndex = 4
+    Instance.new("UICorner", track).CornerRadius = UDim.new(0, 3)
+
+    local fill = Instance.new("Frame", track)
+    fill.Size = UDim2.new((initial - minVal) / (maxVal - minVal), 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(90, 130, 255)
+    fill.ZIndex = 5
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 3)
+
+    local knob = Instance.new("Frame", fill)
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = UDim2.new(1, -6, 0.5, -6)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.ZIndex = 6
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    local isDragging = false
+    local function updateFromX(mouseX)
+        if unloaded then return end
+        local trackAbs = track.AbsolutePosition.X
+        local trackSize = track.AbsoluteSize.X
+        if trackSize <= 0 then return end
+        local alpha = math.clamp((mouseX - trackAbs) / trackSize, 0, 1)
+        local value = minVal + alpha * (maxVal - minVal)
+        fill.Size = UDim2.new(alpha, 0, 1, 0)
+        valueLabel.Text = string.format("%.2f", value)
+        callback(value)
+    end
+
+    track(track.InputBegan:Connect(function(input)
+        if unloaded then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            isDragging = true
+            updateFromX(input.Position.X)
+        end
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if unloaded then return end
+        if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromX(input.Position.X)
+        end
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            isDragging = false
+        end
+    end))
+
+    return frame
+end
+
+local function refreshAllHighlights()
+    if unloaded then return end
+    for plr, data in pairs(activeHighlights) do
+        if plr.Character then
+            if not plr.Character:FindFirstChild("__HL_Inner") then
+                createHighlight(plr.Character, data.color, data.label)
+            else
+                updateHighlightAppearance(plr.Character)
+                if settings.nameESP and not plr.Character:FindFirstChild("__HL_Adornee") then
+                    createHighlight(plr.Character, data.color, data.label)
+                end
+            end
+        end
+    end
+end
+
+local toggleFill = makeToggle(SettingsPage, "Enable Fill", settings.fillEnabled, function(state)
+    settings.fillEnabled = state
+    refreshAllHighlights()
+end)
+toggleFill.LayoutOrder = 1
+
+local toggleOutline = makeToggle(SettingsPage, "Enable Outline", settings.outlineEnabled, function(state)
+    settings.outlineEnabled = state
+    refreshAllHighlights()
+end)
+toggleOutline.LayoutOrder = 2
+
+local toggleName = makeToggle(SettingsPage, "Name ESP", settings.nameESP, function(state)
+    settings.nameESP = state
+    if not state then
+        for plr in pairs(activeHighlights) do
+            if plr.Character then
+                local billboard = plr.Character:FindFirstChild("__HL_Adornee")
+                if billboard then billboard:Destroy() end
+            end
+        end
+    else
+        for plr, data in pairs(activeHighlights) do
+            if plr.Character then
+                createHighlight(plr.Character, data.color, data.label)
+            end
+        end
+    end
+end)
+toggleName.LayoutOrder = 3
+
+local fillColorPicker = makeColorPicker(SettingsPage, "Fill Color", settings.fillColor, function(c)
+    settings.fillColor = c
+    refreshAllHighlights()
+end)
+fillColorPicker.LayoutOrder = 4
+
+local outlineColorPicker = makeColorPicker(SettingsPage, "Outline Color", settings.outlineColor, function(c)
+    settings.outlineColor = c
+    refreshAllHighlights()
+end)
+outlineColorPicker.LayoutOrder = 5
+
+local fillTransSlider = makeSlider(SettingsPage, "Fill Transparency", settings.fillTransparency, 0, 1, function(v)
+    settings.fillTransparency = v
+    refreshAllHighlights()
+end)
+fillTransSlider.LayoutOrder = 6
+
+local outlineTransSlider = makeSlider(SettingsPage, "Outline Transparency", settings.outlineTransparency, 0, 1, function(v)
+    settings.outlineTransparency = v
+    refreshAllHighlights()
+end)
+outlineTransSlider.LayoutOrder = 7
+
+local nameColorPicker = makeColorPicker(SettingsPage, "Name Color", settings.nameColor, function(c)
+    settings.nameColor = c
+    refreshAllHighlights()
+end)
+nameColorPicker.LayoutOrder = 8
+
+local nameSizeSlider = makeSlider(SettingsPage, "Name Size", settings.nameSize / 30, 0, 1, function(v)
+    settings.nameSize = math.floor(v * 30)
+    refreshAllHighlights()
+end)
+nameSizeSlider.LayoutOrder = 9
+
+local UnloadBtn = Instance.new("TextButton", SettingsPage)
+UnloadBtn.Size = UDim2.new(1, 0, 0, 42)
+UnloadBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+UnloadBtn.Text = "Unload Script"
+UnloadBtn.Font = Enum.Font.GothamBold
+UnloadBtn.TextSize = 14
+UnloadBtn.TextColor3 = Color3.new(1, 1, 1)
+UnloadBtn.AutoButtonColor = false
+UnloadBtn.LayoutOrder = 10
+Instance.new("UICorner", UnloadBtn).CornerRadius = UDim.new(0, 8)
+
+local function updatePlayerButtonVisual(plr)
+    if unloaded then return end
+    local data = playerButtons[plr]
+    if not data then return end
+    local isOn = activeHighlights[plr] ~= nil
+    data.toggleLabel.Text = isOn and "ON" or "OFF"
+    data.toggleLabel.TextColor3 = isOn and data.color or Color3.fromRGB(120, 120, 140)
+    data.bar.BackgroundColor3 = isOn and data.color or Color3.fromRGB(80, 80, 95)
+end
+
+local refreshTeams
+local refreshPlayers
+
+refreshTeams = function()
+    if unloaded then return end
+    for _, btn in pairs(teamButtons) do btn:Destroy() end
+    teamButtons = {}
+
+    local allTeams = Teams:GetTeams()
+    if #allTeams == 0 then
+        local lbl = Instance.new("TextLabel", TeamPage)
+        lbl.Size = UDim2.new(1, 0, 0, 40)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = "No teams detected in this game."
+        lbl.Font = Enum.Font.Gotham
+        lbl.TextSize = 13
+        lbl.TextColor3 = Color3.fromRGB(160, 160, 180)
+        table.insert(teamButtons, lbl)
+        StatusLabel.Text = "No teams found"
+        return
+    end
+
+    for i, team in ipairs(allTeams) do
+        local color = getTeamColor(team)
+        local btn = makeButton(TeamPage, team.Name, color, function()
+            local newState = not (teamHighlightState[team] == true)
+            teamHighlightState[team] = newState
+            applyTeamHighlight(team, color, newState)
+        end, function()
+            return teamHighlightState[team] == true
+        end)
+        btn.LayoutOrder = i
+        table.insert(teamButtons, btn)
+    end
+
+    StatusLabel.Text = "Detected " .. #allTeams .. " team(s)"
+end
+
+refreshPlayers = function()
+    if unloaded then return end
+    for _, data in pairs(playerButtons) do data.btn:Destroy() end
+    playerButtons = {}
+
+    local players = Players:GetPlayers()
+    for i, plr in ipairs(players) do
+        if plr == LocalPlayer then continue end
+        local color = plr.Team and getTeamColor(plr.Team) or Color3.fromRGB(120, 200, 255)
+        local displayName = plr.DisplayName ~= plr.Name and (plr.DisplayName .. " (@" .. plr.Name .. ")") or plr.Name
+        local btn, toggleLabel, bar = makeButton(PlayerPage, displayName, color, function()
+            return togglePlayerHighlight(plr, color, plr.DisplayName)
+        end, function()
+            return activeHighlights[plr] ~= nil
+        end)
+        btn.LayoutOrder = i
+        playerButtons[plr] = {btn = btn, toggleLabel = toggleLabel, bar = bar, color = color}
+    end
+end
+
+track(EnableAllBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and not activeHighlights[plr] then
+            local color = plr.Team and getTeamColor(plr.Team) or Color3.fromRGB(120, 200, 255)
+            togglePlayerHighlight(plr, color, plr.DisplayName)
+            updatePlayerButtonVisual(plr)
+        end
+    end
+    StatusLabel.Text = "Enabled all players"
+end))
+
+track(DisableAllBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    for plr, data in pairs(activeHighlights) do
+        if plr.Character then
+            removeHighlight(plr.Character)
+        end
+        activeHighlights[plr] = nil
+    end
+    for plr in pairs(playerButtons) do
+        updatePlayerButtonVisual(plr)
+    end
+    for team in pairs(teamHighlightState) do
+        teamHighlightState[team] = false
+    end
+    for _, btn in ipairs(teamButtons) do
+        if btn:IsA("TextButton") then
+            local toggleLabel = btn:FindFirstChild("TextLabel")
+            if toggleLabel then
+                toggleLabel.Text = "OFF"
+                toggleLabel.TextColor3 = Color3.fromRGB(120, 120, 140)
+            end
+        end
+    end
+    StatusLabel.Text = "Disabled all highlights"
+end))
+
+local function onCharacterAdded(player)
+    if unloaded then return end
+    task.wait(0.5)
+    reapplyPlayer(player)
+end
+
+track(Players.PlayerAdded:Connect(function(plr)
+    if unloaded then return end
+    track(plr.CharacterAdded:Connect(function() onCharacterAdded(plr) end))
+    refreshPlayers()
+end))
+
+track(Players.PlayerRemoving:Connect(function(plr)
+    if unloaded then return end
+    activeHighlights[plr] = nil
+    playerButtons[plr] = nil
+    refreshPlayers()
+end))
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    track(plr.CharacterAdded:Connect(function() onCharacterAdded(plr) end))
+end
+
+track(Teams.ChildAdded:Connect(function() refreshTeams() end))
+track(Teams.ChildRemoved:Connect(function() refreshTeams() end))
+
+for _, team in ipairs(Teams:GetTeams()) do
+    track(team:GetPropertyChangedSignal("TeamColor"):Connect(function() refreshTeams() end))
+end
+
+heartbeatConnection = track(RunService.Heartbeat:Connect(function()
+    if unloaded then return end
+    for plr, data in pairs(activeHighlights) do
+        if plr.Character then
+            local hl = plr.Character:FindFirstChild("__HL_Inner")
+            if not hl then
+                createHighlight(plr.Character, data.color, data.label)
+            end
+            if settings.nameESP and not plr.Character:FindFirstChild("__HL_Adornee") then
+                createHighlight(plr.Character, data.color, data.label)
+            end
+        end
+    end
+end))
+
+local dragging, dragStart, startPos
+track(MainFrame.InputBegan:Connect(function(input)
+    if unloaded then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        track(input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end))
+    end
+end))
+
+track(UserInputService.InputChanged:Connect(function(input)
+    if unloaded then return end
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end))
+
+local minimized = false
+track(MinimizeBtn.MouseButton1Click:Connect(function()
+    if unloaded then return end
+    minimized = not minimized
+    Content.Visible = not minimized
+    MainFrame.Size = minimized and UDim2.new(0, 360, 0, 40) or UDim2.new(0, 360, 0, 500)
+    MinimizeBtn.Text = minimized and "+" or "-"
+end))
+
+track(CloseBtn.MouseButton1Click:Connect(function()
+    for plr, data in pairs(activeHighlights) do
+        if plr.Character then
+            removeHighlight(plr.Character)
+        end
+    end
+    ScreenGui:Destroy()
+end))
+
+local function unloadScript()
+    if unloaded then return end
+    unloaded = true
+
+    for plr, data in pairs(activeHighlights) do
+        if plr.Character then
+            removeHighlight(plr.Character)
+        end
+    end
+    activeHighlights = {}
+    teamHighlightState = {}
+
+    for _, conn in ipairs(connections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    connections = {}
+
+    if heartbeatConnection then
+        pcall(function() heartbeatConnection:Disconnect() end)
+        heartbeatConnection = nil
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Character then
+            local hl = plr.Character:FindFirstChild("__HL_Inner")
+            if hl then hl:Destroy() end
+            local billboard = plr.Character:FindFirstChild("__HL_Adornee")
+            if billboard then billboard:Destroy() end
+        end
+    end
+
+    for _, obj in ipairs(ScreenGui:GetDescendants()) do
+        pcall(function() obj:Destroy() end)
+    end
+    pcall(function() ScreenGui:Destroy() end)
+
+    _G.HighlighterLoaded = false
+end
+
+track(UnloadBtn.MouseEnter:Connect(function()
+    TweenService:Create(UnloadBtn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(230, 60, 60)}):Play()
+end))
+track(UnloadBtn.MouseLeave:Connect(function()
+    TweenService:Create(UnloadBtn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(200, 40, 40)}):Play()
+end))
+track(UnloadBtn.MouseButton1Click:Connect(unloadScript))
+
+_G.HighlighterLoaded = true
+
+refreshTeams()
+refreshPlayers()
+setTab("teams")
