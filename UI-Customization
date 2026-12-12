@@ -1,0 +1,1363 @@
+-- had this peak idea so i got CLAUDE ai to make it
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+
+local LP = Players.LocalPlayer
+local env = (type(getgenv) == "function" and getgenv()) or _G
+if env.UICustomizationUnload then pcall(env.UICustomizationUnload) end
+
+local FILE = "UICustomization.json"
+local ACCENT = Color3.fromRGB(104, 136, 255)
+local DARK = Color3.fromRGB(16, 18, 28)
+local MID = Color3.fromRGB(40, 44, 62)
+local TEXT = Color3.fromRGB(234, 237, 252)
+local RED = Color3.fromRGB(190, 60, 75)
+local CAN_FILES = type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function"
+
+local alive = true
+local running = true
+local conns = {}
+local function bind(signal, fn)
+	local c = signal:Connect(fn)
+	conns[#conns + 1] = c
+	return c
+end
+
+local function holder()
+	if type(gethui) == "function" then
+		local ok, h = pcall(gethui)
+		if ok and typeof(h) == "Instance" then return h end
+	end
+	return CoreGui
+end
+
+local function newGui(name, order)
+	local g = Instance.new("ScreenGui")
+	g.Name = name
+	g.ResetOnSpawn = false
+	g.IgnoreGuiInset = true
+	g.DisplayOrder = order
+	g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	g.Parent = holder()
+	return g
+end
+
+local function isPress(i)
+	return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+end
+
+local function corner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = parent
+	return c
+end
+
+local saved = {}
+if CAN_FILES and isfile(FILE) then
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(FILE)) end)
+	if ok and type(data) == "table" then saved = data end
+end
+local layouts = type(saved.layouts) == "table" and saved.layouts or {}
+local dockState = type(saved.toggle) == "table" and saved.toggle or {}
+dockState.x = tonumber(dockState.x) or 10
+dockState.y = tonumber(dockState.y) or 70
+dockState.min = dockState.min == true
+dockState.scale = math.clamp(tonumber(dockState.scale) or 1, 0.6, 2.5)
+local panelState = type(saved.panel) == "table" and saved.panel or {}
+panelState.scale = math.clamp(tonumber(panelState.scale) or 1, 0.6, 1.8)
+local edits = type(saved.edits) == "table" and saved.edits or {}
+local customMode = saved.mode
+if customMode ~= "simple" and customMode ~= "layer" then customMode = "advanced" end
+
+local function saveAll()
+	if not CAN_FILES then return end
+	pcall(writefile, FILE, HttpService:JSONEncode({toggle = dockState, layouts = layouts, mode = customMode, edits = edits, panel = panelState}))
+end
+
+local saveQueued = false
+local function scheduleSave()
+	if saveQueued then return end
+	saveQueued = true
+	task.delay(0.4, function()
+		saveQueued = false
+		saveAll()
+	end)
+end
+
+local function pathOf(o)
+	local parts = {}
+	local cur = o
+	while cur and cur ~= game do
+		table.insert(parts, 1, cur.Name)
+		if cur:IsA("ScreenGui") then break end
+		cur = cur.Parent
+	end
+	return table.concat(parts, "/")
+end
+
+local function keyOf(o, prefix)
+	return prefix .. "|" .. pathOf(o)
+end
+
+local function currentEdit(o)
+	return edits[keyOf(o, customMode == "simple" and "S" or "A")]
+end
+
+local function cleanEdit(k)
+	local e = edits[k]
+	if e and not (e.hidden or e.deleted or e.ghost or e.locked or e.asText or e.bgColor or e.bgT or (e.name and e.name ~= "")) then
+		edits[k] = nil
+	end
+end
+
+local originals = setmetatable({}, {__mode = "k"})
+local function rememberOriginal(o)
+	if not originals[o] then
+		originals[o] = {Position = o.Position, Size = o.Size, Visible = o.Visible}
+	end
+end
+
+local function restoreOriginal(o)
+	local orig = originals[o]
+	if orig and o.Parent then
+		o.Position = orig.Position
+		o.Size = orig.Size
+	end
+end
+
+local ghostSaved = setmetatable({}, {__mode = "k"})
+local hiddenByUs = setmetatable({}, {__mode = "k"})
+
+local function transparencyProps(d)
+	if d:IsA("ImageLabel") or d:IsA("ImageButton") then return {"BackgroundTransparency", "ImageTransparency"} end
+	if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then return {"BackgroundTransparency", "TextTransparency"} end
+	if d:IsA("Frame") or d:IsA("ScrollingFrame") then return {"BackgroundTransparency"} end
+	return {}
+end
+
+local function setGhost(o, on)
+	local list = {o}
+	for _, d in ipairs(o:GetDescendants()) do
+		if d:IsA("GuiObject") then list[#list + 1] = d end
+	end
+	for _, d in ipairs(list) do
+		if on then
+			ghostSaved[d] = ghostSaved[d] or {}
+			for _, p in ipairs(transparencyProps(d)) do
+				if ghostSaved[d][p] == nil then ghostSaved[d][p] = d[p] end
+				if d[p] ~= 1 then d[p] = 1 end
+			end
+		elseif ghostSaved[d] then
+			for p, v in pairs(ghostSaved[d]) do d[p] = v end
+			ghostSaved[d] = nil
+		end
+	end
+end
+
+local styleSaved = setmetatable({}, {__mode = "k"})
+
+local function applyStyle(o, e)
+	if e and (e.bgColor or e.bgT) then
+		if not styleSaved[o] then
+			styleSaved[o] = {C = o.BackgroundColor3, T = o.BackgroundTransparency}
+		end
+		if e.bgColor and o.BackgroundColor3 ~= Color3.fromRGB(e.bgColor[1], e.bgColor[2], e.bgColor[3]) then
+			o.BackgroundColor3 = Color3.fromRGB(e.bgColor[1], e.bgColor[2], e.bgColor[3])
+		end
+		if e.bgT and o.BackgroundTransparency ~= e.bgT then
+			o.BackgroundTransparency = e.bgT
+		end
+	elseif styleSaved[o] then
+		o.BackgroundColor3 = styleSaved[o].C
+		o.BackgroundTransparency = styleSaved[o].T
+		styleSaved[o] = nil
+	end
+end
+
+local textSaved = setmetatable({}, {__mode = "k"})
+
+local function applyTextMode(o, e)
+	local isText = o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")
+	local want = e and e.asText and not isText
+	if want then
+		if not textSaved[o] then
+			textSaved[o] = {img = (o:IsA("ImageLabel") or o:IsA("ImageButton")) and o.ImageTransparency or nil}
+		end
+		if (o:IsA("ImageLabel") or o:IsA("ImageButton")) and o.ImageTransparency ~= 1 then
+			o.ImageTransparency = 1
+		end
+		local lbl = o:FindFirstChild("UICustomName")
+		if not lbl then
+			lbl = Instance.new("TextLabel")
+			lbl.Name = "UICustomName"
+			lbl.BackgroundTransparency = 1
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextScaled = true
+			lbl.TextColor3 = TEXT
+			lbl.ZIndex = o.ZIndex + 1
+			lbl.Parent = o
+		end
+		local txt = e.name or o.Name
+		if lbl.Text ~= txt then lbl.Text = txt end
+	elseif textSaved[o] then
+		local lbl = o:FindFirstChild("UICustomName")
+		if lbl then lbl:Destroy() end
+		if textSaved[o].img and (o:IsA("ImageLabel") or o:IsA("ImageButton")) then
+			o.ImageTransparency = textSaved[o].img
+		end
+		textSaved[o] = nil
+	end
+end
+
+local function applyEdit(o, e)
+	if not o.Parent then return end
+	rememberOriginal(o)
+	applyStyle(o, e)
+	applyTextMode(o, e)
+	if e and (e.hidden or e.deleted) then
+		o.Visible = false
+		hiddenByUs[o] = true
+	elseif hiddenByUs[o] then
+		o.Visible = originals[o].Visible
+		hiddenByUs[o] = nil
+	end
+	if e and e.ghost then
+		setGhost(o, true)
+	elseif ghostSaved[o] then
+		setGhost(o, false)
+	end
+end
+
+local function setRect(o, x, y, w, h)
+	local a = o.AnchorPoint
+	local oldAbs = o.AbsolutePosition
+	local oldSize = o.AbsoluteSize
+	local P = o.Position
+	o.Size = UDim2.fromOffset(w, h)
+	local afterX = oldAbs.X + a.X * (oldSize.X - w)
+	local afterY = oldAbs.Y + a.Y * (oldSize.Y - h)
+	o.Position = UDim2.new(P.X.Scale, P.X.Offset + (x - afterX), P.Y.Scale, P.Y.Offset + (y - afterY))
+end
+
+local function prefixOf(mode)
+	if mode == "simple" then return "S" end
+	return "A"
+end
+
+local function displayName(o)
+	local e = currentEdit(o)
+	return (e and e.name) or o.Name
+end
+
+local selfWriteDepth = 0
+local pending = {}
+local watchedProps = setmetatable({}, {__mode = "k"})
+
+local function selfWrite(fn)
+	selfWriteDepth += 1
+	local ok, err = pcall(fn)
+	selfWriteDepth -= 1
+	if not ok then warn("UI Customization: " .. tostring(err)) end
+end
+
+local function layoutFor(o)
+	return layouts[keyOf(o, "A")] or layouts[keyOf(o, "S")]
+end
+
+local backoff = setmetatable({}, {__mode = "k"})
+local fixes = {}
+
+local function applyLayoutTo(o)
+	if not o.Parent or (drag and drag.o == o) then return end
+	local L = layoutFor(o)
+	if not L or type(L.x) ~= "number" then return end
+	local p = o.AbsolutePosition
+	local s = o.AbsoluteSize
+	if math.abs(p.X - L.x) > 1 or math.abs(p.Y - L.y) > 1 or math.abs(s.X - L.w) > 1 or math.abs(s.Y - L.h) > 1 then
+		rememberOriginal(o)
+		selfWrite(function() setRect(o, L.x, L.y, L.w, L.h) end)
+	end
+end
+
+local function watchObject(o)
+	if watchedProps[o] then return end
+	local conns = {}
+	for _, prop in ipairs({"Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency"}) do
+		conns[#conns + 1] = o:GetPropertyChangedSignal(prop):Connect(function()
+			if selfWriteDepth == 0 and o.Parent and (layoutFor(o) or currentEdit(o)) and not (backoff[o] and os.clock() < backoff[o]) then
+				pending[o] = true
+			end
+		end)
+	end
+	watchedProps[o] = conns
+end
+
+local function onDescendant(d)
+	if d:IsA("GuiObject") and layoutFor(d) then
+		watchObject(d)
+		pending[d] = true
+	end
+end
+
+bind(RunService.Heartbeat, function()
+	if next(pending) == nil then return end
+	local list = {}
+	for o in pairs(pending) do list[#list + 1] = o end
+	local now = os.clock()
+	for _, o in ipairs(list) do
+		pending[o] = nil
+		if not (backoff[o] and now < backoff[o]) then
+			local f = fixes[o]
+			if not f or now - f.t > 2 then
+				f = {n = 0, t = now}
+				fixes[o] = f
+			end
+			f.n += 1
+			if f.n > 12 then
+				backoff[o] = now + 5
+				fixes[o] = nil
+			else
+				pcall(applyLayoutTo, o)
+				local e = currentEdit(o)
+				if e then selfWrite(function() applyEdit(o, e) end) end
+			end
+		end
+	end
+end)
+
+bind(CoreGui.DescendantAdded, onDescendant)
+local pgRoot = LP:FindFirstChildOfClass("PlayerGui")
+if pgRoot then bind(pgRoot.DescendantAdded, onDescendant) end
+
+local enabled = false
+local overlay, base, panelLabel, renderConn, catcher, picker, panel, modeButtons
+local boxes = {}
+local selected = nil
+local drag = nil
+local dock, pill, dot, tapBtn, dotTap, minBtn, xBtn, dBtn, plusBtn
+local dockGrip, dockScaler, panelScaler, panelHeader, panelGrip, subDrag = nil, nil, nil, nil, nil, nil
+local dockDrag = nil
+local dockMoved = false
+
+local function isOurs(o)
+	return (dock and o:IsDescendantOf(dock)) or (overlay and o:IsDescendantOf(overlay))
+end
+
+local function visibleChain(o, root)
+	local cur = o
+	while cur and cur ~= root do
+		if cur:IsA("GuiObject") and not cur.Visible then return false end
+		cur = cur.Parent
+	end
+	return root.Enabled
+end
+
+local function isTarget(o)
+	if not o:IsA("GuiObject") or not o.Visible then return false end
+	local s = o.AbsoluteSize
+	if s.X < 16 or s.Y < 16 then return false end
+	local vp = workspace.CurrentCamera.ViewportSize
+	if s.X > vp.X * 0.6 or s.Y > vp.Y * 0.6 then return false end
+	if o:IsA("TextButton") or o:IsA("ImageButton") then return true end
+	if o:IsA("ImageLabel") and (o.ImageTransparency < 1 or o:FindFirstChild("UICustomName")) then return true end
+	return o:IsA("Frame") and o.BackgroundTransparency < 1
+end
+
+local function collectTargets()
+	local roots = {}
+	for _, g in ipairs(CoreGui:GetChildren()) do
+		if g:IsA("ScreenGui") and g.Name ~= "UICustomizationOverlay" and g.Name ~= "UICustomizationToggle" then roots[#roots + 1] = g end
+	end
+	local pg = LP:FindFirstChildOfClass("PlayerGui")
+	if pg then
+		for _, g in ipairs(pg:GetChildren()) do
+			if g:IsA("ScreenGui") then roots[#roots + 1] = g end
+		end
+	end
+	local list, seen = {}, {}
+	for _, root in ipairs(roots) do
+		if root.Enabled then
+			for _, o in ipairs(root:GetDescendants()) do
+				if o:IsA("GuiObject") and not seen[o] and isTarget(o) and visibleChain(o, root) and not isOurs(o) then
+					seen[o] = true
+					list[#list + 1] = o
+				end
+			end
+		end
+	end
+	return list
+end
+
+local function groupRootOf(o)
+	local cur = o
+	local vp = workspace.CurrentCamera.ViewportSize
+	while cur.Parent and cur.Parent:IsA("GuiObject") do
+		local s = cur.Parent.AbsoluteSize
+		if s.X > vp.X * 0.6 or s.Y > vp.Y * 0.6 then break end
+		cur = cur.Parent
+	end
+	return cur
+end
+
+local function displayTargets()
+	local list = collectTargets()
+	if customMode ~= "simple" then return list end
+	local out, seen = {}, {}
+	for _, o in ipairs(list) do
+		local r = groupRootOf(o)
+		if not seen[r] and not isOurs(r) then
+			seen[r] = true
+			out[#out + 1] = r
+		end
+	end
+	return out
+end
+
+local function setSelectedVisual()
+	for o, rec in pairs(boxes) do
+		local on = o == selected
+		rec.stroke.Thickness = on and 3 or 1.5
+		rec.grip.Visible = on
+	end
+	if panelLabel then
+		panelLabel.Text = selected and ("Selected: " .. displayName(selected)) or "Tap a button to select it"
+	end
+end
+
+local function selectTarget(o)
+	selected = o
+	setSelectedVisual()
+end
+
+local function beginDrag(o, i, mode)
+	local e = currentEdit(o)
+	if e and e.locked then return end
+	rememberOriginal(o)
+	selectTarget(o)
+	drag = {
+		o = o,
+		input = i,
+		mode = mode,
+		sx = i.Position.X,
+		sy = i.Position.Y,
+		P = o.Position,
+		ow = o.AbsoluteSize.X,
+		oh = o.AbsoluteSize.Y,
+		a = o.AnchorPoint,
+	}
+end
+
+local function finishDrag()
+	local o = drag.o
+	drag = nil
+	if o.Parent then
+		local p = o.AbsolutePosition
+		local s = o.AbsoluteSize
+		layouts[keyOf(o, prefixOf(customMode))] = {x = p.X, y = p.Y, w = s.X, h = s.Y}
+		scheduleSave()
+	end
+end
+
+local function makeBox(o)
+	rememberOriginal(o)
+	local frame = Instance.new("Frame")
+	frame.BackgroundColor3 = ACCENT
+	frame.BackgroundTransparency = 0.82
+	frame.BorderSizePixel = 0
+	frame.Active = true
+	frame.ZIndex = 5
+	frame.Parent = base
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Size = UDim2.new(1, 0, 0, 16)
+	nameLabel.Position = UDim2.fromOffset(2, -16)
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextSize = 11
+	nameLabel.TextColor3 = TEXT
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+	nameLabel.ZIndex = 7
+	nameLabel.Text = ""
+	nameLabel.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = ACCENT
+	stroke.Thickness = 1.5
+	stroke.Parent = frame
+	local grip = Instance.new("Frame")
+	grip.Size = UDim2.fromOffset(18, 18)
+	grip.AnchorPoint = Vector2.new(1, 1)
+	grip.Position = UDim2.new(1, 4, 1, 4)
+	grip.BackgroundColor3 = ACCENT
+	grip.BorderSizePixel = 0
+	grip.Active = true
+	grip.ZIndex = 6
+	grip.Visible = false
+	grip.Parent = frame
+	frame.InputBegan:Connect(function(i)
+		if enabled and isPress(i) then beginDrag(o, i, "move") end
+	end)
+	grip.InputBegan:Connect(function(i)
+		if enabled and isPress(i) then beginDrag(o, i, "resize") end
+	end)
+	return {frame = frame, stroke = stroke, grip = grip, nameLabel = nameLabel}
+end
+
+local function rebuildBoxes()
+	if not enabled or not base then return end
+	local keep = {}
+	for _, o in ipairs(displayTargets()) do
+		keep[o] = true
+		if not boxes[o] then boxes[o] = makeBox(o) end
+		local e = currentEdit(o)
+		boxes[o].nameLabel.Text = (e and e.name) or ""
+	end
+	for o, rec in pairs(boxes) do
+		if not keep[o] and not (drag and drag.o == o) then
+			rec.frame:Destroy()
+			boxes[o] = nil
+		end
+	end
+	setSelectedVisual()
+end
+
+local function clearBoxes()
+	for o, rec in pairs(boxes) do
+		rec.frame:Destroy()
+		boxes[o] = nil
+	end
+	drag = nil
+	selected = nil
+end
+
+local function followBoxes()
+	if not base then return end
+	local bp = base.AbsolutePosition
+	for o, rec in pairs(boxes) do
+		local hideOther = customMode == "layer" and o ~= selected
+		if o.Parent and o.Visible and not hideOther then
+			local p = o.AbsolutePosition
+			local s = o.AbsoluteSize
+			rec.frame.Visible = true
+			rec.frame.Position = UDim2.fromOffset(p.X - bp.X, p.Y - bp.Y)
+			rec.frame.Size = UDim2.fromOffset(s.X, s.Y)
+		else
+			rec.frame.Visible = false
+		end
+	end
+end
+
+local function closePicker()
+	if picker then
+		picker:Destroy()
+		picker = nil
+	end
+end
+
+local function openPicker(pos)
+	closePicker()
+	local hits = {}
+	for _, o in ipairs(collectTargets()) do
+		local p = o.AbsolutePosition
+		local s = o.AbsoluteSize
+		if pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y then
+			local depth = 0
+			local cur = o
+			while cur and cur ~= game do
+				depth += 1
+				cur = cur.Parent
+			end
+			hits[#hits + 1] = {o = o, depth = depth, z = o.ZIndex}
+		end
+	end
+	if #hits == 0 then return end
+	table.sort(hits, function(a, b)
+		if a.z ~= b.z then return a.z > b.z end
+		return a.depth > b.depth
+	end)
+	picker = Instance.new("Frame")
+	picker.BackgroundColor3 = DARK
+	picker.BorderSizePixel = 0
+	picker.ZIndex = 30
+	picker.Size = UDim2.fromOffset(250, math.min(#hits, 10) * 26 + 8)
+	picker.Position = UDim2.fromOffset(math.clamp(pos.X, 0, workspace.CurrentCamera.ViewportSize.X - 250), math.clamp(pos.Y, 0, workspace.CurrentCamera.ViewportSize.Y - 200))
+	picker.Active = true
+	picker.Parent = overlay
+	corner(picker, 8)
+	for idx = 1, math.min(#hits, 10) do
+		local h = hits[idx]
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, -8, 0, 24)
+		b.Position = UDim2.fromOffset(4, 4 + (idx - 1) * 26)
+		b.BackgroundColor3 = MID
+		b.BorderSizePixel = 0
+		b.AutoButtonColor = false
+		b.Text = displayName(h.o) .. "  (" .. h.o.ClassName .. ")"
+		b.Font = Enum.Font.GothamMedium
+		b.TextSize = 11
+		b.TextColor3 = TEXT
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		b.ZIndex = 31
+		b.Parent = picker
+		corner(b, 6)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.Parent = b
+		b.Activated:Connect(function()
+			closePicker()
+			rebuildBoxes()
+			selectTarget(h.o)
+		end)
+	end
+end
+
+bind(UIS.InputChanged, function(i)
+	if subDrag then
+		local mm = i.UserInputType == Enum.UserInputType.MouseMovement and subDrag.input.UserInputType == Enum.UserInputType.MouseButton1
+		if i == subDrag.input or mm then
+			local dx = i.Position.X - subDrag.sx
+			local dy = i.Position.Y - subDrag.sy
+			if subDrag.kind == "panelMove" and panel then
+				panel.Position = UDim2.fromOffset(subDrag.ox + dx, subDrag.oy + dy)
+			elseif subDrag.kind == "panelScale" and panelScaler then
+				panelScaler.Scale = math.clamp(subDrag.s0 + dx / 360, 0.6, 1.8)
+			elseif subDrag.kind == "dockScale" and dockScaler then
+				dockScaler.Scale = math.clamp(subDrag.s0 + dx / 200, 0.6, 2.5)
+			end
+		end
+	end
+end)
+
+bind(UIS.InputEnded, function(i)
+	if not subDrag then return end
+	local ended = i == subDrag.input or (i.UserInputType == Enum.UserInputType.MouseButton1 and subDrag.input.UserInputType == Enum.UserInputType.MouseButton1)
+	if not ended then return end
+	if subDrag.kind == "panelMove" and panel then
+		panelState.x = panel.Position.X.Offset
+		panelState.y = panel.Position.Y.Offset
+	elseif subDrag.kind == "panelScale" and panelScaler then
+		panelState.scale = panelScaler.Scale
+	elseif subDrag.kind == "dockScale" and dockScaler then
+		dockState.scale = dockScaler.Scale
+	end
+	subDrag = nil
+	scheduleSave()
+end)
+
+bind(UIS.InputChanged, function(i)
+	if dockDrag then
+		local mouseMove = i.UserInputType == Enum.UserInputType.MouseMovement and dockDrag.input.UserInputType == Enum.UserInputType.MouseButton1
+		if i == dockDrag.input or mouseMove then
+			local dx = i.Position.X - dockDrag.sx
+			local dy = i.Position.Y - dockDrag.sy
+			if not dockMoved and math.abs(dx) + math.abs(dy) > 8 then dockMoved = true end
+			if dockMoved and dock then
+				dock.Position = UDim2.fromOffset(dockDrag.ox + dx, dockDrag.oy + dy)
+			end
+		end
+	end
+	if not drag or not enabled then return end
+	local mouseMove = i.UserInputType == Enum.UserInputType.MouseMovement and drag.input.UserInputType == Enum.UserInputType.MouseButton1
+	if i ~= drag.input and not mouseMove then return end
+	local dx = i.Position.X - drag.sx
+	local dy = i.Position.Y - drag.sy
+	local P = drag.P
+	if drag.mode == "move" then
+		drag.o.Position = UDim2.new(P.X.Scale, P.X.Offset + dx, P.Y.Scale, P.Y.Offset + dy)
+	else
+		local nw = math.max(16, drag.ow + dx)
+		local nh = math.max(16, drag.oh + dy)
+		drag.o.Size = UDim2.fromOffset(nw, nh)
+		drag.o.Position = UDim2.new(P.X.Scale, P.X.Offset + drag.a.X * (nw - drag.ow), P.Y.Scale, P.Y.Offset + drag.a.Y * (nh - drag.oh))
+	end
+end)
+
+bind(UIS.InputEnded, function(i)
+	if dockDrag then
+		local ended = i == dockDrag.input or (i.UserInputType == Enum.UserInputType.MouseButton1 and dockDrag.input.UserInputType == Enum.UserInputType.MouseButton1)
+		if ended then
+			if dockMoved and dock then
+				dockState.x = dock.Position.X.Offset
+				dockState.y = dock.Position.Y.Offset
+				scheduleSave()
+			end
+			dockDrag = nil
+		end
+	end
+	if drag then
+		local ended = i == drag.input or (i.UserInputType == Enum.UserInputType.MouseButton1 and drag.input.UserInputType == Enum.UserInputType.MouseButton1)
+		if ended then finishDrag() end
+	end
+end)
+
+local function dockPress(i)
+	dockMoved = false
+	dockDrag = {
+		input = i,
+		sx = i.Position.X,
+		sy = i.Position.Y,
+		ox = dock.Position.X.Offset,
+		oy = dock.Position.Y.Offset,
+	}
+end
+
+local function hookDock(obj)
+	obj.InputBegan:Connect(function(i)
+		if isPress(i) then dockPress(i) end
+	end)
+end
+
+local function setMinimized(v)
+	dockState.min = v
+	pill.Visible = not v
+	dot.Visible = v
+	dockGrip.Visible = not v
+	dock.Size = v and UDim2.fromOffset(40, 40) or UDim2.fromOffset(200, 36)
+	scheduleSave()
+end
+
+local function refreshToggleText()
+	tapBtn.Text = enabled and "UI Customization: ON" or "UI Customization"
+	dotTap.Text = enabled and "ON" or "C"
+end
+
+local MODE_NAMES = {simple = "Simple", advanced = "Advanced", layer = "Layers"}
+
+local function refreshModeButtons()
+	for m, b in pairs(modeButtons) do
+		local on = m == customMode
+		b.BackgroundColor3 = on and ACCENT or MID
+		b.TextColor3 = on and Color3.new(1, 1, 1) or TEXT
+	end
+	catcher.Visible = customMode == "layer"
+	catcher.Active = customMode == "layer" and enabled
+end
+
+local function setMode(m)
+	customMode = m
+	closePicker()
+	drag = nil
+	selected = nil
+	if enabled then rebuildBoxes() end
+	refreshModeButtons()
+	scheduleSave()
+end
+
+local actionButtons = {}
+
+local function setEdit(o, field, value)
+	local k = keyOf(o, prefixOf(customMode))
+	local e = edits[k] or {}
+	e[field] = value
+	edits[k] = e
+	cleanEdit(k)
+	if (field == "hidden" or field == "deleted") and value and selected == o then selected = nil end
+	applyEdit(o, edits[k])
+	scheduleSave()
+	rebuildBoxes()
+end
+
+local function eachEditedObject(fn)
+	local map = {}
+	local function add(root)
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("GuiObject") and not isOurs(d) then map[pathOf(d)] = d end
+		end
+	end
+	for _, g in ipairs(CoreGui:GetChildren()) do
+		if g:IsA("ScreenGui") and g.Name ~= "UICustomizationOverlay" and g.Name ~= "UICustomizationToggle" then add(g) end
+	end
+	local pg = LP:FindFirstChildOfClass("PlayerGui")
+	if pg then
+		for _, g in ipairs(pg:GetChildren()) do
+			if g:IsA("ScreenGui") then add(g) end
+		end
+	end
+	for k, e in pairs(edits) do
+		local o = map[string.match(k, "^[AS]|(.*)$") or ""]
+		if o then fn(o, e, k) end
+	end
+end
+
+local function refreshActions()
+	local e = selected and currentEdit(selected)
+	if actionButtons.asText then
+		actionButtons.asText.BackgroundColor3 = (e and e.asText) and ACCENT or MID
+	end
+	if actionButtons.ghost then
+		actionButtons.ghost.BackgroundColor3 = (e and e.ghost) and ACCENT or MID
+	end
+	if actionButtons.lock then
+		actionButtons.lock.BackgroundColor3 = (e and e.locked) and ACCENT or MID
+	end
+end
+
+local function parseColorText(t)
+	local r, g, b = string.match(t or "", "^#?(%x%x)(%x%x)(%x%x)$")
+	if not r then return nil end
+	return {tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)}
+end
+
+local tabFrames = {}
+local transformBoxes = {}
+local styleBoxes = {}
+local boxFocused = false
+
+local function applyTransform()
+	if not selected or not selected.Parent then return end
+	local cur = selected.AbsolutePosition
+	local sz = selected.AbsoluteSize
+	local x = tonumber(transformBoxes.x.Text) or cur.X
+	local y = tonumber(transformBoxes.y.Text) or cur.Y
+	local w = math.max(16, tonumber(transformBoxes.w.Text) or sz.X)
+	local h = math.max(16, tonumber(transformBoxes.h.Text) or sz.Y)
+	rememberOriginal(selected)
+	watchObject(selected)
+	selfWrite(function() setRect(selected, x, y, w, h) end)
+	layouts[keyOf(selected, prefixOf(customMode))] = {x = x, y = y, w = w, h = h}
+	scheduleSave()
+end
+
+local function applyStyleText()
+	if not selected then return end
+	local c = parseColorText(styleBoxes.color.Text)
+	local t = tonumber(styleBoxes.trans.Text)
+	local e = currentEdit(selected)
+	if c then setEdit(selected, "bgColor", c) end
+	if t then setEdit(selected, "bgT", math.clamp(t, 0, 1)) end
+	if not c and not t and e then end
+end
+
+local renameBox = nil
+
+local function refreshNumberBoxes()
+	if boxFocused or not selected or not selected.Parent then return end
+	if renameBox and not renameBox:IsFocused() then
+		local ed = currentEdit(selected)
+		renameBox.Text = (ed and ed.name) or selected.Name
+	end
+	local p = selected.AbsolutePosition
+	local s = selected.AbsoluteSize
+	transformBoxes.x.Text = tostring(math.floor(p.X + 0.5))
+	transformBoxes.y.Text = tostring(math.floor(p.Y + 0.5))
+	transformBoxes.w.Text = tostring(math.floor(s.X + 0.5))
+	transformBoxes.h.Text = tostring(math.floor(s.Y + 0.5))
+	local e = currentEdit(selected)
+	if e and e.bgColor then
+		styleBoxes.color.Text = string.format("#%02X%02X%02X", e.bgColor[1], e.bgColor[2], e.bgColor[3])
+	else
+		local c = selected.BackgroundColor3
+		styleBoxes.color.Text = string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+	end
+	styleBoxes.trans.Text = string.format("%.2f", (e and e.bgT) or selected.BackgroundTransparency)
+end
+
+local liveAcc = 0
+bind(RunService.Heartbeat, function(dt)
+	if not enabled then return end
+	liveAcc += dt
+	if liveAcc < 0.1 then return end
+	liveAcc = 0
+	refreshNumberBoxes()
+end)
+
+local setEnabled
+
+local function buildPanel()
+	local vpSize = workspace.CurrentCamera.ViewportSize
+	panel = Instance.new("Frame")
+	panel.Size = UDim2.fromOffset(360, 230)
+	panel.Position = UDim2.fromOffset(panelState.x or math.floor((vpSize.X - 360) / 2), panelState.y or math.floor(vpSize.Y - 260))
+	panel.BackgroundColor3 = DARK
+	panel.BorderSizePixel = 0
+	panel.ZIndex = 20
+	panel.Active = true
+	panel.Parent = overlay
+	corner(panel, 12)
+	panelScaler = Instance.new("UIScale")
+	panelScaler.Scale = panelState.scale
+	panelScaler.Parent = panel
+
+	panelHeader = Instance.new("Frame")
+	panelHeader.Size = UDim2.new(1, 0, 0, 26)
+	panelHeader.BackgroundTransparency = 1
+	panelHeader.Active = true
+	panelHeader.ZIndex = 22
+	panelHeader.Parent = panel
+	panelHeader.InputBegan:Connect(function(i)
+		if isPress(i) then
+			subDrag = {kind = "panelMove", input = i, sx = i.Position.X, sy = i.Position.Y, ox = panel.Position.X.Offset, oy = panel.Position.Y.Offset}
+		end
+	end)
+
+	panelLabel = Instance.new("TextLabel")
+	panelLabel.BackgroundTransparency = 1
+	panelLabel.Size = UDim2.new(1, -12, 0, 18)
+	panelLabel.Position = UDim2.fromOffset(8, 4)
+	panelLabel.Font = Enum.Font.GothamBold
+	panelLabel.TextSize = 12
+	panelLabel.TextColor3 = TEXT
+	panelLabel.TextXAlignment = Enum.TextXAlignment.Left
+	panelLabel.ZIndex = 21
+	panelLabel.Parent = panel
+
+	panelGrip = Instance.new("Frame")
+	panelGrip.Size = UDim2.fromOffset(16, 16)
+	panelGrip.AnchorPoint = Vector2.new(1, 1)
+	panelGrip.Position = UDim2.new(1, -2, 1, -2)
+	panelGrip.BackgroundColor3 = ACCENT
+	panelGrip.BorderSizePixel = 0
+	panelGrip.Active = true
+	panelGrip.ZIndex = 23
+	panelGrip.Parent = panel
+	corner(panelGrip, 4)
+	panelGrip.InputBegan:Connect(function(i)
+		if isPress(i) then subDrag = {kind = "panelScale", input = i, sx = i.Position.X, sy = i.Position.Y, s0 = panelScaler.Scale} end
+	end)
+
+	local function btn(parent, text, x, y, w, fn, color)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(w, 24)
+		b.Position = UDim2.fromOffset(x, y)
+		b.BackgroundColor3 = color or MID
+		b.BorderSizePixel = 0
+		b.AutoButtonColor = false
+		b.Text = text
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 11
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.ZIndex = 21
+		b.Parent = parent
+		corner(b, 6)
+		b.Activated:Connect(fn)
+		return b
+	end
+
+	local function field(parent, x, y, w, text)
+		local t = Instance.new("TextBox")
+		t.Size = UDim2.fromOffset(w, 24)
+		t.Position = UDim2.fromOffset(x, y)
+		t.BackgroundColor3 = MID
+		t.BorderSizePixel = 0
+		t.ClearTextOnFocus = false
+		t.Text = text or ""
+		t.Font = Enum.Font.GothamMedium
+		t.TextSize = 11
+		t.TextColor3 = TEXT
+		t.ZIndex = 21
+		t.Parent = parent
+		corner(t, 6)
+		return t
+	end
+
+	local function label(parent, x, y, w, text)
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.fromOffset(w, 24)
+		l.Position = UDim2.fromOffset(x, y)
+		l.Font = Enum.Font.GothamMedium
+		l.TextSize = 11
+		l.TextColor3 = TEXT
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.Text = text
+		l.ZIndex = 21
+		l.Parent = parent
+		return l
+	end
+
+	local COLS = {0, 88, 176, 264}
+	local ROWS = {0, 30, 60, 90}
+
+	modeButtons = {}
+	local modeNames = {simple = "Simple", advanced = "Advanced", layer = "Layers"}
+	for idx, m in ipairs({"simple", "advanced", "layer"}) do
+		modeButtons[m] = btn(panel, modeNames[m], 8 + (idx - 1) * 116, 30, 112, function() setMode(m) end, MID)
+	end
+
+	local tabNames = {"ACTIONS", "SIZE / POS", "STYLE"}
+	local tabBtns = {}
+	local tabLines = {}
+	local function showTab(k)
+		for idx, f in ipairs(tabFrames) do f.Visible = idx == k end
+		for idx, b in ipairs(tabBtns) do
+			b.TextColor3 = idx == k and TEXT or Color3.fromRGB(124, 132, 164)
+			tabLines[idx].BackgroundTransparency = idx == k and 0 or 1
+		end
+	end
+	local tabBar = Instance.new("Frame")
+	tabBar.Size = UDim2.new(1, -16, 0, 30)
+	tabBar.Position = UDim2.fromOffset(8, 62)
+	tabBar.BackgroundTransparency = 1
+	tabBar.ZIndex = 21
+	tabBar.Parent = panel
+	for k, name in ipairs(tabNames) do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1 / 3, -4, 1, -4)
+		b.Position = UDim2.new((k - 1) / 3, 2, 0, 0)
+		b.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
+		b.BorderSizePixel = 0
+		b.AutoButtonColor = false
+		b.Text = name
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 11
+		b.TextColor3 = Color3.fromRGB(124, 132, 164)
+		b.ZIndex = 21
+		b.Parent = tabBar
+		corner(b, 6)
+		local line = Instance.new("Frame")
+		line.Size = UDim2.new(1, -16, 0, 3)
+		line.Position = UDim2.new(0, 8, 1, -3)
+		line.BackgroundColor3 = ACCENT
+		line.BorderSizePixel = 0
+		line.BackgroundTransparency = 1
+		line.ZIndex = 22
+		line.Parent = b
+		tabBtns[k] = b
+		tabLines[k] = line
+		b.Activated:Connect(function() showTab(k) end)
+	end
+	for k = 1, 3 do
+		local f = Instance.new("Frame")
+		f.Size = UDim2.fromOffset(344, 100)
+		f.Position = UDim2.fromOffset(8, 100)
+		f.BackgroundTransparency = 1
+		f.ZIndex = 21
+		f.Visible = k == 1
+		f.Parent = panel
+		tabFrames[k] = f
+	end
+
+	local act = tabFrames[1]
+	actionButtons.hide = btn(act, "Hide", COLS[1], ROWS[1], 84, function()
+		if selected then setEdit(selected, "hidden", true) end
+	end)
+	actionButtons.ghost = btn(act, "Ghost", COLS[2], ROWS[1], 84, function()
+		if selected then
+			local e = currentEdit(selected)
+			setEdit(selected, "ghost", (not (e and e.ghost)) or nil)
+			refreshActions()
+		end
+	end)
+	btn(act, "Delete", COLS[3], ROWS[1], 84, function()
+		if selected then setEdit(selected, "deleted", true) end
+	end, RED)
+	actionButtons.lock = btn(act, "Lock", COLS[4], ROWS[1], 80, function()
+		if selected then
+			local e = currentEdit(selected)
+			setEdit(selected, "locked", (not (e and e.locked)) or nil)
+			refreshActions()
+		end
+	end)
+	actionButtons.asText = btn(act, "Use name", COLS[1], ROWS[2], 84, function()
+		if selected then
+			local e = currentEdit(selected)
+			setEdit(selected, "asText", (not (e and e.asText)) or nil)
+			refreshActions()
+		end
+	end)
+	btn(act, "Reset selected", COLS[2], ROWS[2], 84, function()
+		if not selected then return end
+		local k = keyOf(selected, prefixOf(customMode))
+		edits[k] = nil
+		layouts[k] = nil
+		applyEdit(selected, nil)
+		restoreOriginal(selected)
+		scheduleSave()
+		rebuildBoxes()
+		refreshActions()
+	end)
+	btn(act, "Unhide all", COLS[3], ROWS[2], 84, function()
+		eachEditedObject(function(o, e, k)
+			if e.hidden then
+				e.hidden = nil
+				cleanEdit(k)
+				applyEdit(o, edits[k])
+			end
+		end)
+		scheduleSave()
+		rebuildBoxes()
+	end)
+	btn(act, "Restore deleted", COLS[4], ROWS[2], 80, function()
+		eachEditedObject(function(o, e, k)
+			if e.deleted then
+				e.deleted = nil
+				cleanEdit(k)
+				applyEdit(o, edits[k])
+			end
+		end)
+		scheduleSave()
+		rebuildBoxes()
+	end)
+	renameBox = field(act, COLS[1], ROWS[3], 172, "")
+	renameBox.PlaceholderText = "Name"
+	btn(act, "Set name", COLS[3], ROWS[3], 84, function()
+		if not selected then return end
+		local t = string.gsub(renameBox.Text, "^%s*(.-)%s*$", "%1")
+		setEdit(selected, "name", t ~= "" and t or nil)
+		setSelectedVisual()
+	end, ACCENT)
+	btn(act, "Reset all", COLS[4], ROWS[3], 80, function()
+		for o in pairs(originals) do
+			restoreOriginal(o)
+			applyEdit(o, nil)
+		end
+		for k in pairs(edits) do edits[k] = nil end
+		for k in pairs(layouts) do layouts[k] = nil end
+		scheduleSave()
+		rebuildBoxes()
+		refreshActions()
+	end, RED)
+	renameBox.Focused:Connect(function() boxFocused = true end)
+	renameBox.FocusLost:Connect(function() boxFocused = false end)
+
+	local tr = tabFrames[2]
+	label(tr, COLS[1], ROWS[1], 20, "X")
+	transformBoxes.x = field(tr, COLS[1] + 24, ROWS[1], 136, "")
+	label(tr, COLS[3], ROWS[1], 20, "Y")
+	transformBoxes.y = field(tr, COLS[3] + 24, ROWS[1], 136, "")
+	label(tr, COLS[1], ROWS[2], 20, "W")
+	transformBoxes.w = field(tr, COLS[1] + 24, ROWS[2], 136, "")
+	label(tr, COLS[3], ROWS[2], 20, "H")
+	transformBoxes.h = field(tr, COLS[3] + 24, ROWS[2], 136, "")
+	for _, b in pairs(transformBoxes) do
+		b.Focused:Connect(function() boxFocused = true end)
+		b.FocusLost:Connect(function()
+			boxFocused = false
+			applyTransform()
+		end)
+	end
+	label(tr, COLS[1], ROWS[3], 344, "Numbers update while you drag. Type a value and press Enter.").TextColor3 = Color3.fromRGB(124, 132, 164)
+
+	local st = tabFrames[3]
+	label(st, COLS[1], ROWS[1], 84, "Background")
+	styleBoxes.color = field(st, COLS[2], ROWS[1], 170, "")
+	label(st, COLS[1], ROWS[2], 84, "Transparency")
+	styleBoxes.trans = field(st, COLS[2], ROWS[2], 170, "")
+	btn(st, "Reset style", COLS[4], ROWS[1], 80, function()
+		if selected then
+			setEdit(selected, "bgColor", nil)
+			setEdit(selected, "bgT", nil)
+		end
+		refreshNumberBoxes()
+	end)
+	for _, b in pairs(styleBoxes) do
+		b.Focused:Connect(function() boxFocused = true end)
+		b.FocusLost:Connect(function()
+			boxFocused = false
+			applyStyleText()
+		end)
+	end
+	label(st, COLS[1], ROWS[3], 344, "Changes only the background. Text and images are not changed.").TextColor3 = Color3.fromRGB(124, 132, 164)
+
+	btn(panel, "Done", 8, 200, 344, function() setEnabled(false) end, ACCENT)
+	showTab(1)
+end
+
+setEnabled = function(v)
+	enabled = v
+	if v then
+		if not overlay then
+			overlay = newGui("UICustomizationOverlay", 10000)
+			base = Instance.new("Frame")
+			base.Size = UDim2.fromScale(1, 1)
+			base.BackgroundTransparency = 1
+			base.BorderSizePixel = 0
+			base.Active = false
+			base.Parent = overlay
+			catcher = Instance.new("Frame")
+			catcher.Size = UDim2.fromScale(1, 1)
+			catcher.BackgroundTransparency = 1
+			catcher.BorderSizePixel = 0
+			catcher.ZIndex = 1
+			catcher.Active = false
+			catcher.Visible = false
+			catcher.Parent = base
+			catcher.InputBegan:Connect(function(i)
+				if enabled and customMode == "layer" and isPress(i) then
+					if picker then closePicker() else openPicker(Vector2.new(i.Position.X, i.Position.Y)) end
+				end
+			end)
+			buildPanel()
+
+		end
+		overlay.Enabled = true
+		refreshModeButtons()
+		refreshActions()
+		rebuildBoxes()
+		if not renderConn then renderConn = RunService.RenderStepped:Connect(followBoxes) end
+	else
+		if renderConn then
+			renderConn:Disconnect()
+			renderConn = nil
+		end
+		closePicker()
+		clearBoxes()
+		if overlay then overlay.Enabled = false end
+	end
+	refreshToggleText()
+	pill.BackgroundColor3 = enabled and ACCENT or DARK
+	dot.BackgroundColor3 = enabled and ACCENT or DARK
+end
+
+local toggleGui = newGui("UICustomizationToggle", 10001)
+dock = Instance.new("Frame")
+dock.Name = "Dock"
+dock.BackgroundTransparency = 1
+dock.BorderSizePixel = 0
+dock.Size = UDim2.fromOffset(200, 36)
+dock.Parent = toggleGui
+dockScaler = Instance.new("UIScale")
+dockScaler.Scale = dockState.scale
+dockScaler.Parent = dock
+dockGrip = Instance.new("Frame")
+dockGrip.Size = UDim2.fromOffset(14, 14)
+dockGrip.Position = UDim2.fromOffset(186, 22)
+dockGrip.BackgroundColor3 = ACCENT
+dockGrip.BorderSizePixel = 0
+dockGrip.Active = true
+dockGrip.ZIndex = 4
+dockGrip.Parent = dock
+corner(dockGrip, 4)
+dockGrip.InputBegan:Connect(function(i)
+	if isPress(i) then subDrag = {kind = "dockScale", input = i, sx = i.Position.X, sy = i.Position.Y, s0 = dockScaler.Scale} end
+end)
+
+pill = Instance.new("Frame")
+pill.Size = UDim2.fromOffset(200, 36)
+pill.BackgroundColor3 = DARK
+pill.BorderSizePixel = 0
+pill.Parent = dock
+corner(pill, 10)
+
+dot = Instance.new("Frame")
+dot.Size = UDim2.fromOffset(40, 40)
+dot.BackgroundColor3 = DARK
+dot.BorderSizePixel = 0
+dot.Visible = false
+dot.Parent = dock
+corner(dot, 20)
+
+local function mkBtn(parent, text, pos, size, color, textSize)
+	local b = Instance.new("TextButton")
+	b.Position = pos
+	b.Size = size
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.AutoButtonColor = false
+	b.Text = text
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = textSize or 12
+	b.TextColor3 = TEXT
+	b.ZIndex = 3
+	b.Parent = parent
+	corner(b, 6)
+	return b
+end
+
+tapBtn = mkBtn(pill, "UI Customization", UDim2.fromOffset(6, 3), UDim2.fromOffset(118, 30), Color3.fromRGB(28, 31, 46), 12)
+minBtn = mkBtn(pill, "-", UDim2.fromOffset(128, 7), UDim2.fromOffset(22, 22), MID, 14)
+xBtn = mkBtn(pill, "X", UDim2.fromOffset(152, 7), UDim2.fromOffset(22, 22), MID, 12)
+dBtn = mkBtn(pill, "D", UDim2.fromOffset(176, 7), UDim2.fromOffset(22, 22), RED, 12)
+dotTap = mkBtn(dot, "C", UDim2.fromOffset(0, 0), UDim2.fromOffset(40, 40), Color3.new(0, 0, 0), 14)
+dotTap.BackgroundTransparency = 1
+plusBtn = mkBtn(dot, "+", UDim2.fromOffset(26, -4), UDim2.fromOffset(18, 18), ACCENT, 13)
+corner(plusBtn, 9)
+
+hookDock(pill)
+hookDock(dot)
+hookDock(tapBtn)
+hookDock(minBtn)
+hookDock(xBtn)
+hookDock(dBtn)
+hookDock(dotTap)
+hookDock(plusBtn)
+
+local vp = workspace.CurrentCamera.ViewportSize
+dock.Position = UDim2.fromOffset(math.clamp(dockState.x, 0, math.max(0, vp.X - 40)), math.clamp(dockState.y, 0, math.max(0, vp.Y - 40)))
+
+local function destroyAll()
+	running = false
+	alive = false
+	for o in pairs(originals) do restoreOriginal(o) end
+	for k in pairs(layouts) do layouts[k] = nil end
+	if CAN_FILES then pcall(writefile, FILE, "{}") end
+	for _, c in ipairs(conns) do c:Disconnect() end
+	if renderConn then renderConn:Disconnect() end
+	closePicker()
+	clearBoxes()
+	toggleGui:Destroy()
+	if overlay then overlay:Destroy() end
+	env.UICustomizationUnload = nil
+end
+
+tapBtn.Activated:Connect(function() if not dockMoved then setEnabled(not enabled) end end)
+dotTap.Activated:Connect(function() if not dockMoved then setEnabled(not enabled) end end)
+minBtn.Activated:Connect(function() if not dockMoved then setMinimized(true) end end)
+plusBtn.Activated:Connect(function() if not dockMoved then setMinimized(false) end end)
+xBtn.Activated:Connect(function()
+	if dockMoved then return end
+	setEnabled(false)
+	toggleGui.Enabled = false
+end)
+dBtn.Activated:Connect(function()
+	if dockMoved then return end
+	destroyAll()
+end)
+
+bind(UIS.InputBegan, function(i, processed)
+	if not processed and i.KeyCode == Enum.KeyCode.RightControl then
+		toggleGui.Enabled = true
+	end
+end)
+
+setMinimized(dockState.min)
+setEnabled(false)
+
+local function applySaved()
+	if next(layouts) == nil then return end
+	local advanced = collectTargets()
+	local simpleList = {}
+	local seen = {}
+	for _, o in ipairs(advanced) do
+		local r = groupRootOf(o)
+		if not seen[r] then
+			seen[r] = true
+			simpleList[#simpleList + 1] = r
+		end
+	end
+	local sets = {{list = advanced, prefix = "A"}, {list = simpleList, prefix = "S"}}
+	for _, set in ipairs(sets) do
+		for _, o in ipairs(set.list) do
+			local L = layouts[keyOf(o, set.prefix)]
+			if L and type(L.x) == "number" and not (drag and drag.o == o) then
+				local p = o.AbsolutePosition
+				local s = o.AbsoluteSize
+				if math.abs(p.X - L.x) > 1 or math.abs(p.Y - L.y) > 1 or math.abs(s.X - L.w) > 1 or math.abs(s.Y - L.h) > 1 then
+					rememberOriginal(o)
+					watchObject(o)
+					selfWrite(function() setRect(o, L.x, L.y, L.w, L.h) end)
+				end
+			end
+		end
+	end
+end
+
+task.spawn(function()
+	while running and alive do
+		pcall(function()
+			if enabled then rebuildBoxes() end
+			applySaved()
+			if next(edits) ~= nil then
+				eachEditedObject(function(o, e) applyEdit(o, e) end)
+			end
+		end)
+		task.wait(1)
+	end
+end)
+
+env.UICustomizationUnload = function()
+	destroyAll()
+end
