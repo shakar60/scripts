@@ -1,0 +1,249 @@
+-- fully made by gemini, for the game throw an egg into space 
+local Players = game:GetService("Players")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local GUI_NAME = "AutoBoostToggleGui"
+for _, holder in ipairs({CoreGui, PlayerGui}) do
+	local existing = holder and holder:FindFirstChild(GUI_NAME)
+	if existing then existing:Destroy() end
+end
+
+local autoBoostEnabled = false
+local destroyed = false
+local clicking = false
+local connections = {}
+
+local function track(conn)
+	table.insert(connections, conn)
+	return conn
+end
+
+local function getLiftInstance()
+	local curlHud = PlayerGui:FindFirstChild("CurlHud")
+	if not curlHud then return nil end
+	return curlHud:FindFirstChild("Lift")
+end
+
+local function findClickableTarget(lift)
+	if not lift then return nil end
+	if lift:IsA("GuiButton") then
+		return lift
+	end
+	for _, desc in ipairs(lift:GetDescendants()) do
+		if desc:IsA("GuiButton") then
+			return desc
+		end
+	end
+	if lift:IsA("GuiObject") then
+		return lift
+	end
+	return nil
+end
+
+local function virtualClickGui(guiObj)
+	if not guiObj or not guiObj:IsA("GuiObject") then return false end
+	local absPos = guiObj.AbsolutePosition
+	local absSize = guiObj.AbsoluteSize
+	if absSize.X <= 0 or absSize.Y <= 0 then return false end
+
+	local cx = absPos.X + (absSize.X * 0.5)
+	local cy = absPos.Y + (absSize.Y * 0.5)
+
+	local sentDown = pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+	end)
+	if not sentDown then
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(cx, cy, Enum.UserInputType.MouseButton1, true, game, 1)
+		end)
+	end
+
+	task.wait(0.01)
+
+	local sentUp = pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+	end)
+	if not sentUp then
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(cx, cy, Enum.UserInputType.MouseButton1, false, game, 1)
+		end)
+	end
+
+	return true
+end
+
+local function tryClickLift()
+	if not autoBoostEnabled or destroyed or clicking then return end
+	local lift = getLiftInstance()
+	if not lift then return end
+
+	clicking = true
+	task.spawn(function()
+		pcall(function()
+			local target = findClickableTarget(getLiftInstance())
+			virtualClickGui(target)
+		end)
+		clicking = false
+	end)
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = GUI_NAME
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local parented = pcall(function() screenGui.Parent = CoreGui end)
+if not parented or not screenGui.Parent then
+	screenGui.Parent = PlayerGui
+end
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(186, 76)
+frame.Position = UDim2.new(0, 24, 0.5, -38)
+frame.BackgroundColor3 = Color3.fromRGB(16, 19, 28)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = screenGui
+
+local fCorner = Instance.new("UICorner")
+fCorner.CornerRadius = UDim.new(0, 10)
+fCorner.Parent = frame
+
+local fStroke = Instance.new("UIStroke")
+fStroke.Color = Color3.fromRGB(48, 56, 80)
+fStroke.Thickness = 1
+fStroke.Parent = frame
+
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 26)
+header.BackgroundColor3 = Color3.fromRGB(24, 28, 40)
+header.BorderSizePixel = 0
+header.Active = true
+header.Parent = frame
+
+local hCorner = Instance.new("UICorner")
+hCorner.CornerRadius = UDim.new(0, 10)
+hCorner.Parent = header
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -30, 1, 0)
+title.Position = UDim2.fromOffset(10, 0)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 11
+title.TextColor3 = Color3.fromRGB(235, 240, 255)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Text = "Curl Boost"
+title.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(18, 18)
+closeBtn.Position = UDim2.new(1, -23, 0.5, -9)
+closeBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 70)
+closeBtn.BorderSizePixel = 0
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 11
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Text = "X"
+closeBtn.Parent = header
+
+local cCorner = Instance.new("UICorner")
+cCorner.CornerRadius = UDim.new(0, 5)
+cCorner.Parent = closeBtn
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "AutoBoostToggle"
+toggleBtn.Size = UDim2.new(1, -16, 0, 34)
+toggleBtn.Position = UDim2.fromOffset(8, 34)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(55, 62, 86)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 12
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.Text = "Auto Boost: OFF"
+toggleBtn.Parent = frame
+
+local tCorner = Instance.new("UICorner")
+tCorner.CornerRadius = UDim.new(0, 7)
+tCorner.Parent = toggleBtn
+
+local function refreshButton()
+	if destroyed then return end
+	if autoBoostEnabled then
+		toggleBtn.Text = "Auto Boost: ON"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(55, 185, 110)
+	else
+		toggleBtn.Text = "Auto Boost: OFF"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(55, 62, 86)
+	end
+end
+
+local function destroyAll()
+	if destroyed then return end
+	destroyed = true
+	autoBoostEnabled = false
+	for _, c in ipairs(connections) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(connections)
+	if screenGui then
+		pcall(function() screenGui:Destroy() end)
+	end
+end
+
+track(toggleBtn.MouseButton1Click:Connect(function()
+	if destroyed then return end
+	autoBoostEnabled = not autoBoostEnabled
+	refreshButton()
+	if autoBoostEnabled then
+		tryClickLift()
+	end
+end))
+
+track(closeBtn.MouseButton1Click:Connect(function()
+	destroyAll()
+end))
+
+track(RunService.Heartbeat:Connect(function()
+	if destroyed or not autoBoostEnabled then return end
+	tryClickLift()
+end))
+
+do
+	local dragging = false
+	local dragStart = Vector2.zero
+	local startPos = UDim2.new()
+
+	track(header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+		end
+	end))
+
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end))
+
+	track(UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end))
+end
