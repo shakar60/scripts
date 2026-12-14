@@ -1,52 +1,59 @@
 -- HAS SUPPORT TO SAN DIEGO BORDER & CRIMINAL SIMULATOR. fully made with claude and credits to shakar for prompts & finding paths
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-local HttpService = game:GetService("HttpService")
-local CoreGui = game:GetService("CoreGui")
-local Lighting = game:GetService("Lighting")
+-- fully made with claude and credits to shakar for prompts & finding paths
+local E = {}
+E.Players = game:GetService("Players")
+E.RunService = game:GetService("RunService")
+E.UserInputService = game:GetService("UserInputService")
+E.TweenService = game:GetService("TweenService")
+E.HttpService = game:GetService("HttpService")
+E.CoreGui = game:GetService("CoreGui")
+E.Lighting = game:GetService("Lighting")
 
-local LocalPlayer = Players.LocalPlayer
-local GUI_NAME = "HighlighterEspGui"
-local CONFIG_DIR = "HLESP"
-local CONFIG_PATH = CONFIG_DIR .. "/Config.json"
-local RAINBOW_STEP = 0.1
-local RANGE_STEP = 0.2
-local MIN_W, MIN_H = 280, 360
-local MAX_W, MAX_H = 560, 820
-local DEFAULT_W, DEFAULT_H = 310, 480
-local HEADER_H = 52
+E.LocalPlayer = E.Players.LocalPlayer
+E.GUI_NAME = "HighlighterEspGui"
+E.CONFIG_DIR = "HLESP"
+E.CONFIG_PATH = E.CONFIG_DIR .. "/Config.json"
+local MIN_W, MIN_H = 300, 380
+local MAX_W, MAX_H = 620, 880
+local DEFAULT_W, DEFAULT_H = 340, 540
+E.HEADER_H = 52
 
-local GameInfo = {}
-if type(loadstring) == "function" then
-	local okLoad, res = pcall(function()
-		return loadstring(game:HttpGet("https://raw.githubusercontent.com/XORAWasBanned/Roblox/refs/heads/main/Scripts/Utilities/Others/Game%20Information%20Fetcher.luau"))()
-	end)
-	if okLoad and type(res) == "table" then GameInfo = res end
-end
-local CreatorName = GameInfo.Creator and GameInfo.Creator.Name or ""
-local GameName = GameInfo.Name or tostring(game.PlaceId)
+E.GameInfo = {}
+E.infoReady = false
+task.spawn(function()
+	if type(loadstring) == "function" then
+		local okLoad, res = pcall(function()
+			return loadstring(game:HttpGet("https://raw.githubusercontent.com/XORAWasBanned/Roblox/refs/heads/main/Scripts/Utilities/Others/Game%20Information%20Fetcher.luau"))()
+		end)
+		if okLoad and type(res) == "table" then E.GameInfo = res end
+	end
+	E.infoReady = true
+end)
+E.infoDeadline = os.clock() + 3
+while not E.infoReady and os.clock() < E.infoDeadline do task.wait() end
+E.CreatorName = E.GameInfo.Creator and E.GameInfo.Creator.Name or ""
+E.GameName = E.GameInfo.Name or tostring(game.PlaceId)
 
-local CREATOR_PROFILES = {
+E.CREATOR_PROFILES = {
 	["Pigged Out Studios"] = {Tabs = {"Criminal Simulator"}},
 	["San Diego Community"] = {Tabs = {"SDRP"}},
 }
-local CreatorProfile = CREATOR_PROFILES[CreatorName]
-local TITLE_TEXT = CreatorProfile and GameName or "Highlighter ESP"
+E.CreatorProfile = E.CREATOR_PROFILES[E.CreatorName]
+E.IS_CS = E.CreatorProfile ~= nil and E.CreatorProfile.Tabs[1] == "Criminal Simulator"
+E.TITLE_TEXT = E.CreatorProfile and E.GameName or "Highlighter ESP"
 
-local env = (type(getgenv) == "function" and getgenv()) or _G
-local api = {_destroyed = false}
-local guiAlive = true
-local unloaded = false
-local EngineConns = {}
-local UiConns = {}
+E.env = (type(getgenv) == "function" and getgenv()) or _G
+E.api = {_destroyed = false}
+E.guiAlive = true
+E.unloaded = false
+E.EngineConns = {}
+E.UiConns = {}
 
-if type(env.HighlighterESP) == "table" and type(env.HighlighterESP.Unload) == "function" then
-	pcall(env.HighlighterESP.Unload)
+if type(E.env.HighlighterESP) == "table" and type(E.env.HighlighterESP.Unload) == "function" then
+	pcall(E.env.HighlighterESP.Unload)
 end
 
-local Theme = {
+E.Theme = {
 	Bg = Color3.fromRGB(12, 13, 19),
 	Card = Color3.fromRGB(20, 22, 33),
 	CardHi = Color3.fromRGB(26, 29, 43),
@@ -62,11 +69,11 @@ local Theme = {
 	Bad = Color3.fromRGB(240, 92, 106),
 	White = Color3.new(1, 1, 1),
 }
-local FONT_BOLD = Enum.Font.GothamBold
-local FONT_MED = Enum.Font.GothamMedium
-local TI_FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+E.FONT_BOLD = Enum.Font.GothamBold
+E.FONT_MED = Enum.Font.GothamMedium
+E.TI_FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local GROUPS = {
+E.GROUPS = {
 	{Id = "Residents", Folder = "Npcs", Label = "Residents", Fill = Color3.fromRGB(80, 220, 120), Outline = Color3.fromRGB(200, 255, 215)},
 	{Id = "Guards", Folder = "Guards", Label = "Guards", Fill = Color3.fromRGB(150, 150, 158), Outline = Color3.fromRGB(225, 225, 232)},
 	{Id = "Police", Folder = "Police", Label = "Police", Fill = Color3.fromRGB(60, 130, 255), Outline = Color3.fromRGB(200, 220, 255)},
@@ -80,18 +87,18 @@ local GROUPS = {
 	{Id = "K9Dogs", Folder = "K9Dogs", Label = "K9 Dogs", Fill = Color3.fromRGB(210, 140, 80), Outline = Color3.fromRGB(240, 200, 160)},
 }
 
-local OFF_BY_DEFAULT = {Vehicles = true, Buildings = true, Cars = true, Cameras = true, Loot = true}
+E.OFF_BY_DEFAULT = {Vehicles = true, Buildings = true, Cars = true, Cameras = true, Loot = true}
 
-local GROUP_IDS = {}
-local GroupOfFolder = {}
-local GroupLabel = {}
-local GroupDefaults = {}
-for _, g in ipairs(GROUPS) do
-	GROUP_IDS[#GROUP_IDS + 1] = g.Id
-	GroupOfFolder[g.Folder] = g.Id
-	GroupLabel[g.Id] = g.Label
-	GroupDefaults[g.Id] = {
-		Enabled = OFF_BY_DEFAULT[g.Id] ~= true,
+E.GROUP_IDS = {}
+E.GroupOfFolder = {}
+E.GroupLabel = {}
+E.GroupDefaults = {}
+for _, g in ipairs(E.GROUPS) do
+	E.GROUP_IDS[#E.GROUP_IDS + 1] = g.Id
+	E.GroupOfFolder[g.Folder] = g.Id
+	E.GroupLabel[g.Id] = g.Label
+	E.GroupDefaults[g.Id] = {
+		Enabled = E.OFF_BY_DEFAULT[g.Id] ~= true,
 		FillColor = g.Fill,
 		FillTransparency = 0.6,
 		OutlineColor = g.Outline,
@@ -99,7 +106,7 @@ for _, g in ipairs(GROUPS) do
 	}
 end
 
-local TEAMS = {
+E.TEAMS = {
 	{Name = "Civilian", Fill = Color3.fromRGB(150, 230, 150)},
 	{Name = "Police", Fill = Color3.fromRGB(60, 130, 255)},
 	{Name = "FBI", Fill = Color3.fromRGB(200, 200, 220)},
@@ -109,16 +116,16 @@ local TEAMS = {
 	{Name = "Checkpoint Authority", Fill = Color3.fromRGB(255, 220, 60)},
 	{Name = "Coast Guard", Fill = Color3.fromRGB(60, 220, 230)},
 }
-local TEAM_IDS = {}
-local TeamSet = {}
-local TeamByLower = {}
-for _, t in ipairs(TEAMS) do
+E.TEAM_IDS = {}
+E.TeamSet = {}
+E.TeamByLower = {}
+for _, t in ipairs(E.TEAMS) do
 	local id = "Team:" .. t.Name
-	TEAM_IDS[#TEAM_IDS + 1] = id
-	TeamSet[id] = true
-	TeamByLower[string.lower(t.Name)] = id
-	GroupLabel[id] = t.Name
-	GroupDefaults[id] = {
+	E.TEAM_IDS[#E.TEAM_IDS + 1] = id
+	E.TeamSet[id] = true
+	E.TeamByLower[string.lower(t.Name)] = id
+	E.GroupLabel[id] = t.Name
+	E.GroupDefaults[id] = {
 		Enabled = true,
 		FillColor = t.Fill,
 		FillTransparency = 0.4,
@@ -129,21 +136,21 @@ end
 
 do
 	local NPC_ID = "NPCs"
-	GroupOfFolder["NPCs"] = NPC_ID
-	GroupLabel[NPC_ID] = "NPCs"
-	GroupDefaults[NPC_ID] = {
+	E.GroupOfFolder["NPCs"] = NPC_ID
+	E.GroupLabel[NPC_ID] = "NPCs"
+	E.GroupDefaults[NPC_ID] = {
 		Enabled = true,
 		FillColor = Color3.fromRGB(120, 200, 255),
 		FillTransparency = 0.4,
 		OutlineColor = Color3.new(1, 1, 1),
 		OutlineTransparency = 0,
 	}
-	TEAM_IDS[#TEAM_IDS + 1] = NPC_ID
-	TeamSet[NPC_ID] = true
+	E.TEAM_IDS[#E.TEAM_IDS + 1] = NPC_ID
+	E.TeamSet[NPC_ID] = true
 
 	local OTHERS_ID = "Others"
-	GroupLabel[OTHERS_ID] = "Others"
-	GroupDefaults[OTHERS_ID] = {
+	E.GroupLabel[OTHERS_ID] = "Others"
+	E.GroupDefaults[OTHERS_ID] = {
 		Enabled = false,
 		FillColor = Color3.fromRGB(255, 255, 255),
 		FillTransparency = 0.4,
@@ -157,47 +164,47 @@ do
 		{Id = "Wanted", Folder = nil, Label = "Wanted", Fill = Color3.fromRGB(255, 0, 0), FillT = 0.4},
 	}
 	for _, e in ipairs(EXTRA) do
-		if e.Folder then GroupOfFolder[e.Folder] = e.Id end
-		GroupLabel[e.Id] = e.Label
-		GroupDefaults[e.Id] = {
+		if e.Folder then E.GroupOfFolder[e.Folder] = e.Id end
+		E.GroupLabel[e.Id] = e.Label
+		E.GroupDefaults[e.Id] = {
 			Enabled = true,
 			FillColor = e.Fill,
 			FillTransparency = e.FillT,
 			OutlineColor = Color3.new(1, 1, 1),
 			OutlineTransparency = 0,
 		}
-		TEAM_IDS[#TEAM_IDS + 1] = e.Id
-		TeamSet[e.Id] = true
+		E.TEAM_IDS[#E.TEAM_IDS + 1] = e.Id
+		E.TeamSet[e.Id] = true
 	end
 end
 
-local ALL_GROUP_IDS = {}
-for _, id in ipairs(GROUP_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
-for _, id in ipairs(TEAM_IDS) do ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = id end
-ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = "Others"
-GroupLabel["Custom"] = "Custom"
-GroupDefaults["Custom"] = {Enabled = true, FillColor = Color3.fromRGB(255, 255, 255), FillTransparency = 0.4, OutlineColor = Color3.new(1, 1, 1), OutlineTransparency = 0}
-TeamSet["Custom"] = true
-ALL_GROUP_IDS[#ALL_GROUP_IDS + 1] = "Custom"
+E.ALL_GROUP_IDS = {}
+for _, id in ipairs(E.GROUP_IDS) do E.ALL_GROUP_IDS[#E.ALL_GROUP_IDS + 1] = id end
+for _, id in ipairs(E.TEAM_IDS) do E.ALL_GROUP_IDS[#E.ALL_GROUP_IDS + 1] = id end
+E.ALL_GROUP_IDS[#E.ALL_GROUP_IDS + 1] = "Others"
+E.GroupLabel["Custom"] = "Custom"
+E.GroupDefaults["Custom"] = {Enabled = true, FillColor = Color3.fromRGB(255, 255, 255), FillTransparency = 0.4, OutlineColor = Color3.new(1, 1, 1), OutlineTransparency = 0}
+E.TeamSet["Custom"] = true
+E.ALL_GROUP_IDS[#E.ALL_GROUP_IDS + 1] = "Custom"
 
-local LIVING_SET = {Residents = true, Guards = true, Police = true, K9Dogs = true}
+E.LIVING_SET = {Residents = true, Guards = true, Police = true, K9Dogs = true}
 local LIVING_IDS, OBJECT_IDS = {}, {}
-for _, id in ipairs(GROUP_IDS) do
-	if LIVING_SET[id] and id ~= "K9Dogs" then LIVING_IDS[#LIVING_IDS + 1] = id end
+for _, id in ipairs(E.GROUP_IDS) do
+	if E.LIVING_SET[id] and id ~= "K9Dogs" then LIVING_IDS[#LIVING_IDS + 1] = id end
 end
-for _, id in ipairs(GROUP_IDS) do
-	if not LIVING_SET[id] and id ~= "K9Dogs" and id ~= "Vehicles" then OBJECT_IDS[#OBJECT_IDS + 1] = id end
+for _, id in ipairs(E.GROUP_IDS) do
+	if not E.LIVING_SET[id] and id ~= "K9Dogs" and id ~= "Vehicles" then OBJECT_IDS[#OBJECT_IDS + 1] = id end
 end
 
-local LIVING_LOOKUP = {}
-for _, id in ipairs(LIVING_IDS) do LIVING_LOOKUP[id] = true end
-local STAT_IDS = {}
-for _, id in ipairs(GROUP_IDS) do
-	if id ~= "K9Dogs" and id ~= "Vehicles" then STAT_IDS[#STAT_IDS + 1] = id end
+E.LIVING_LOOKUP = {}
+for _, id in ipairs(LIVING_IDS) do E.LIVING_LOOKUP[id] = true end
+E.STAT_IDS = {}
+for _, id in ipairs(E.GROUP_IDS) do
+	if id ~= "K9Dogs" and id ~= "Vehicles" then E.STAT_IDS[#E.STAT_IDS + 1] = id end
 end
 
 local function copyGroupDefaults(id)
-	local d = GroupDefaults[id]
+	local d = E.GroupDefaults[id]
 	return {
 		Enabled = d.Enabled,
 		NameEsp = d.NameEsp == true,
@@ -209,7 +216,7 @@ local function copyGroupDefaults(id)
 	}
 end
 
-local DEFAULT_GLOBAL = {
+E.DEFAULT_GLOBAL = {
 	Enabled = true,
 	AlwaysOnTop = true,
 
@@ -226,10 +233,14 @@ local DEFAULT_GLOBAL = {
 	AutoTeams = true,
 	Custom = {},
 	AutoTeamCheck = false,
+	SmartColor = false,
+	IgnoreSelf = false,
+	IgnoreFriends = false,
+	FriendColor = {80, 255, 120},
 	ToggleKey = Enum.KeyCode.RightShift,
 }
 
-local FPS_OPTIONS = {
+E.FPS_OPTIONS = {
 	{Id = "SmoothPlastic", Label = "Smooth plastic materials", Default = true},
 	{Id = "NoShadows", Label = "Disable shadows", Default = true},
 	{Id = "NoPostFx", Label = "Disable bloom / blur / sun rays", Default = true},
@@ -238,13 +249,13 @@ local FPS_OPTIONS = {
 	{Id = "LowQuality", Label = "Lower render quality", Default = false},
 }
 
-local Global = {}
-for k, v in pairs(DEFAULT_GLOBAL) do Global[k] = v end
-local Groups = {}
-for _, id in ipairs(ALL_GROUP_IDS) do Groups[id] = copyGroupDefaults(id) end
-local Overrides = {}
+E.Global = {}
+for k, v in pairs(E.DEFAULT_GLOBAL) do E.Global[k] = v end
+E.Groups = {}
+for _, id in ipairs(E.ALL_GROUP_IDS) do E.Groups[id] = copyGroupDefaults(id) end
+E.Overrides = {}
 
-local Warn = {
+E.Warn = {
 	Enabled = false,
 	Groups = {},
 	Info = "Role",
@@ -259,18 +270,18 @@ local Warn = {
 	OutlineEnabled = true,
 	OutlineColor = Color3.new(0, 0, 0),
 }
-local uiState = {X = nil, Y = nil, W = DEFAULT_W, H = DEFAULT_H, Minimized = false}
-local FpsOn = {Enabled = false, Options = {}}
+E.uiState = {X = nil, Y = nil, W = DEFAULT_W, H = DEFAULT_H, Minimized = false}
+E.FpsOn = {Enabled = false, Options = {}}
 
 local function defaultFpsOptions()
 	local t = {}
-	for _, opt in ipairs(FPS_OPTIONS) do t[opt.Id] = opt.Default end
+	for _, opt in ipairs(E.FPS_OPTIONS) do t[opt.Id] = opt.Default end
 	return t
 end
-FpsOn.Options = defaultFpsOptions()
+E.FpsOn.Options = defaultFpsOptions()
 
-local MobileCfg = {
-	Enabled = UserInputService.TouchEnabled,
+E.MobileCfg = {
+	Enabled = E.UserInputService.TouchEnabled,
 	Locked = false,
 	Text = "UI",
 	Size = 56,
@@ -331,7 +342,7 @@ local function isPress(input)
 end
 
 local function play(obj, info, goal)
-	local tw = TweenService:Create(obj, info, goal)
+	local tw = E.TweenService:Create(obj, info, goal)
 	tw:Play()
 	return tw
 end
@@ -341,12 +352,12 @@ local function viewportSize()
 	return cam and cam.ViewportSize or Vector2.new(1920, 1080)
 end
 
-local TEXT_CLASSES = {TextLabel = true, TextButton = true, TextBox = true}
+E.TEXT_CLASSES = {TextLabel = true, TextButton = true, TextBox = true}
 local function New(class, props, children)
 	local obj = Instance.new(class)
 	local parent = nil
 	local textMax = nil
-	if TEXT_CLASSES[class] and props and props.TextSize then
+	if E.TEXT_CLASSES[class] and props and props.TextSize then
 		textMax = props.TextSize
 		props.TextSize = nil
 	end
@@ -376,7 +387,7 @@ end
 
 local function Stroke(color, thickness, transparency)
 	return New("UIStroke", {
-		Color = color or Theme.Stroke,
+		Color = color or E.Theme.Stroke,
 		Thickness = thickness or 1,
 		Transparency = transparency or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -395,9 +406,9 @@ end
 local function Label(props)
 	local p = {
 		BackgroundTransparency = 1,
-		Font = FONT_MED,
+		Font = E.FONT_MED,
 		TextSize = 12,
-		TextColor3 = Theme.Text,
+		TextColor3 = E.Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Text = "",
@@ -406,10 +417,10 @@ local function Label(props)
 	return New("TextLabel", p)
 end
 
-local orderCounters = setmetatable({}, {__mode = "k"})
+E.orderCounters = setmetatable({}, {__mode = "k"})
 local function nextOrder(parent)
-	local n = (orderCounters[parent] or 0) + 1
-	orderCounters[parent] = n
+	local n = (E.orderCounters[parent] or 0) + 1
+	E.orderCounters[parent] = n
 	return n
 end
 
@@ -417,12 +428,12 @@ local function canFiles()
 	return type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function"
 end
 
-local saveDirty = false
-local saveQueued = false
+E.saveDirty = false
+E.saveQueued = false
 
-local PendingAuto = {}
-local UiCollapsed = {}
-local AutoTeamIds = {}
+E.PendingAuto = {}
+E.UiCollapsed = {}
+E.AutoTeamIds = {}
 
 local function applyGroupSaved(g, src)
 	if type(src.Enabled) == "boolean" then g.Enabled = src.Enabled end
@@ -436,7 +447,7 @@ end
 
 local function serialize()
 	local ov = {}
-	for key, o in pairs(Overrides) do
+	for key, o in pairs(E.Overrides) do
 		ov[key] = {
 			Enabled = o.Enabled,
 			FillColor = o.FillColor and colorToArr(o.FillColor) or nil,
@@ -447,8 +458,8 @@ local function serialize()
 		}
 	end
 	local gs = {}
-	for _, id in ipairs(ALL_GROUP_IDS) do
-		local g = Groups[id]
+	for _, id in ipairs(E.ALL_GROUP_IDS) do
+		local g = E.Groups[id]
 		gs[id] = {
 			Enabled = g.Enabled,
 			NameEsp = g.NameEsp,
@@ -459,47 +470,51 @@ local function serialize()
 			MaxDistance = g.MaxDistance,
 		}
 	end
-	return HttpService:JSONEncode({
+	return E.HttpService:JSONEncode({
 		Version = 6,
 		Global = {
-			Enabled = Global.Enabled,
-			AlwaysOnTop = Global.AlwaysOnTop,
+			Enabled = E.Global.Enabled,
+			AlwaysOnTop = E.Global.AlwaysOnTop,
 
-			MaxDistance = Global.MaxDistance,
-			OutlineEnabled = Global.OutlineEnabled,
-			SdrpEnabled = Global.SdrpEnabled,
-			NameEsp = Global.NameEsp,
-			FillEnabled = Global.FillEnabled,
-			NameDistance = Global.NameDistance,
-			NameRole = Global.NameRole,
+			MaxDistance = E.Global.MaxDistance,
+			OutlineEnabled = E.Global.OutlineEnabled,
+			SdrpEnabled = E.Global.SdrpEnabled,
+			NameEsp = E.Global.NameEsp,
+			FillEnabled = E.Global.FillEnabled,
+			NameDistance = E.Global.NameDistance,
+			NameRole = E.Global.NameRole,
 
-			Filters = Global.Filters,
-			AutoTeams = Global.AutoTeams,
-			Picked = Global.Picked,
-			Custom = Global.Custom,
-			AutoTeamCheck = Global.AutoTeamCheck,
-			ToggleKey = Global.ToggleKey and Global.ToggleKey.Name or "None",
+			Filters = E.Global.Filters,
+			AutoTeams = E.Global.AutoTeams,
+			Picked = E.Global.Picked,
+			Custom = E.Global.Custom,
+			AutoTeamCheck = E.Global.AutoTeamCheck,
+			SmartColor = E.Global.SmartColor,
+			IgnoreSelf = E.Global.IgnoreSelf,
+			IgnoreFriends = E.Global.IgnoreFriends,
+			FriendColor = E.Global.FriendColor,
+			ToggleKey = E.Global.ToggleKey and E.Global.ToggleKey.Name or "None",
 		},
 		Warning = {
-			Enabled = Warn.Enabled,
-			Groups = Warn.Groups,
-			Info = Warn.Info,
-			PosX = Warn.PosX,
-			PosY = Warn.PosY,
-			StudsPerMeter = Warn.StudsPerMeter,
-			Radius = Warn.Radius,
-			Template = Warn.Template,
-			TextSize = Warn.TextSize,
-			Color = colorToArr(Warn.Color),
-			Transparency = Warn.Transparency,
-			OutlineEnabled = Warn.OutlineEnabled,
-			OutlineColor = colorToArr(Warn.OutlineColor),
+			Enabled = E.Warn.Enabled,
+			Groups = E.Warn.Groups,
+			Info = E.Warn.Info,
+			PosX = E.Warn.PosX,
+			PosY = E.Warn.PosY,
+			StudsPerMeter = E.Warn.StudsPerMeter,
+			Radius = E.Warn.Radius,
+			Template = E.Warn.Template,
+			TextSize = E.Warn.TextSize,
+			Color = colorToArr(E.Warn.Color),
+			Transparency = E.Warn.Transparency,
+			OutlineEnabled = E.Warn.OutlineEnabled,
+			OutlineColor = colorToArr(E.Warn.OutlineColor),
 		},
 		Groups = gs,
 		AutoGroups = (function()
 			local ag = {}
-			for _, id in ipairs(AutoTeamIds) do
-				local g = Groups[id]
+			for _, id in ipairs(E.AutoTeamIds) do
+				local g = E.Groups[id]
 				if g then
 					ag[id] = {
 						Enabled = g.Enabled,
@@ -515,22 +530,22 @@ local function serialize()
 			return ag
 		end)(),
 		Overrides = ov,
-		Fps = {Enabled = FpsOn.Enabled, Options = FpsOn.Options},
+		Fps = {Enabled = E.FpsOn.Enabled, Options = E.FpsOn.Options},
 		Mobile = {
-			Enabled = MobileCfg.Enabled,
-			Locked = MobileCfg.Locked == true,
-			Text = MobileCfg.Text,
-			Size = MobileCfg.Size,
-			Transparency = MobileCfg.Transparency,
-			Color = colorToArr(MobileCfg.Color),
-			CornerPx = MobileCfg.CornerPx,
-			OutlineEnabled = MobileCfg.OutlineEnabled,
-			OutlineTransparency = MobileCfg.OutlineTransparency,
-			OutlineColor = colorToArr(MobileCfg.OutlineColor),
-			X = MobileCfg.X,
-			Y = MobileCfg.Y,
+			Enabled = E.MobileCfg.Enabled,
+			Locked = E.MobileCfg.Locked == true,
+			Text = E.MobileCfg.Text,
+			Size = E.MobileCfg.Size,
+			Transparency = E.MobileCfg.Transparency,
+			Color = colorToArr(E.MobileCfg.Color),
+			CornerPx = E.MobileCfg.CornerPx,
+			OutlineEnabled = E.MobileCfg.OutlineEnabled,
+			OutlineTransparency = E.MobileCfg.OutlineTransparency,
+			OutlineColor = colorToArr(E.MobileCfg.OutlineColor),
+			X = E.MobileCfg.X,
+			Y = E.MobileCfg.Y,
 		},
-		UI = {X = uiState.X, Y = uiState.Y, W = uiState.W, H = uiState.H, Minimized = uiState.Minimized, Collapsed = UiCollapsed},
+		UI = {X = E.uiState.X, Y = E.uiState.Y, W = E.uiState.W, H = E.uiState.H, Minimized = E.uiState.Minimized, Collapsed = E.UiCollapsed},
 	})
 end
 
@@ -540,20 +555,20 @@ local function saveNow()
 	if not ok then return end
 	if type(makefolder) == "function" and type(isfolder) == "function" then
 		pcall(function()
-			if not isfolder(CONFIG_DIR) then makefolder(CONFIG_DIR) end
+			if not isfolder(E.CONFIG_DIR) then makefolder(E.CONFIG_DIR) end
 		end)
 	end
-	pcall(writefile, CONFIG_PATH, json)
+	pcall(writefile, E.CONFIG_PATH, json)
 end
 
 local function scheduleSave()
-	saveDirty = true
-	if saveQueued then return end
-	saveQueued = true
+	E.saveDirty = true
+	if E.saveQueued then return end
+	E.saveQueued = true
 	task.delay(0.6, function()
-		saveQueued = false
-		if saveDirty then
-			saveDirty = false
+		E.saveQueued = false
+		if E.saveDirty then
+			E.saveDirty = false
 			saveNow()
 		end
 	end)
@@ -561,60 +576,64 @@ end
 
 local function loadConfig()
 	if not canFiles() then return end
-	local okE, exists = pcall(isfile, CONFIG_PATH)
+	local okE, exists = pcall(isfile, E.CONFIG_PATH)
 	if not (okE and exists) then return end
-	local okR, raw = pcall(readfile, CONFIG_PATH)
+	local okR, raw = pcall(readfile, E.CONFIG_PATH)
 	if not okR or type(raw) ~= "string" then return end
-	local okD, data = pcall(function() return HttpService:JSONDecode(raw) end)
+	local okD, data = pcall(function() return E.HttpService:JSONDecode(raw) end)
 	if not okD or type(data) ~= "table" then return end
 
 	if type(data.Global) == "table" then
 		local g = data.Global
-		if type(g.Enabled) == "boolean" then Global.Enabled = g.Enabled end
-		if type(g.AlwaysOnTop) == "boolean" then Global.AlwaysOnTop = g.AlwaysOnTop end
+		if type(g.Enabled) == "boolean" then E.Global.Enabled = g.Enabled end
+		if type(g.AlwaysOnTop) == "boolean" then E.Global.AlwaysOnTop = g.AlwaysOnTop end
 
-		if type(g.OutlineEnabled) == "boolean" then Global.OutlineEnabled = g.OutlineEnabled end
-		if type(g.SdrpEnabled) == "boolean" then Global.SdrpEnabled = g.SdrpEnabled end
-		if type(g.NameEsp) == "boolean" then Global.NameEsp = g.NameEsp end
-		if type(g.FillEnabled) == "boolean" then Global.FillEnabled = g.FillEnabled end
-		if type(g.NameDistance) == "boolean" then Global.NameDistance = g.NameDistance end
-		if type(g.AutoTeamCheck) == "boolean" then Global.AutoTeamCheck = g.AutoTeamCheck end
-		if type(g.NameRole) == "boolean" then Global.NameRole = g.NameRole end
-		if type(g.AutoTeams) == "boolean" then Global.AutoTeams = g.AutoTeams end
+		if type(g.OutlineEnabled) == "boolean" then E.Global.OutlineEnabled = g.OutlineEnabled end
+		if type(g.SdrpEnabled) == "boolean" then E.Global.SdrpEnabled = g.SdrpEnabled end
+		if type(g.NameEsp) == "boolean" then E.Global.NameEsp = g.NameEsp end
+		if type(g.FillEnabled) == "boolean" then E.Global.FillEnabled = g.FillEnabled end
+		if type(g.NameDistance) == "boolean" then E.Global.NameDistance = g.NameDistance end
+		if type(g.AutoTeamCheck) == "boolean" then E.Global.AutoTeamCheck = g.AutoTeamCheck end
+		if type(g.SmartColor) == "boolean" then E.Global.SmartColor = g.SmartColor end
+		if type(g.IgnoreSelf) == "boolean" then E.Global.IgnoreSelf = g.IgnoreSelf end
+		if type(g.IgnoreFriends) == "boolean" then E.Global.IgnoreFriends = g.IgnoreFriends end
+		if type(g.FriendColor) == "table" and #g.FriendColor == 3 then E.Global.FriendColor = g.FriendColor end
+		if type(g.NameRole) == "boolean" then E.Global.NameRole = g.NameRole end
+		if type(g.AutoTeams) == "boolean" then E.Global.AutoTeams = g.AutoTeams end
 
 		if type(g.Filters) == "table" then
             local f = {}
             for _, v in ipairs(g.Filters) do
                 if type(v) == "string" and v ~= "" then f[#f + 1] = string.lower(v) end
             end
-            Global.Filters = f
+            E.Global.Filters = f
         end
-		if tonumber(g.MaxDistance) then Global.MaxDistance = clamp(tonumber(g.MaxDistance), 0, 5000) end
+		if tonumber(g.MaxDistance) then E.Global.MaxDistance = clamp(tonumber(g.MaxDistance), 0, 5000) end
 		if type(g.Picked) == "table" then
 			local f = {}
 			for _, v in ipairs(g.Picked) do if type(v) == "string" and v ~= "" then f[#f + 1] = v end end
-			Global.Picked = f
+			E.Global.Picked = f
 		end
 		if type(g.Custom) == "table" then
 			local f = {}
 			for _, v in ipairs(g.Custom) do if type(v) == "string" and v ~= "" then f[#f + 1] = v end end
-			Global.Custom = f
+			E.Global.Custom = f
 		end
 		if type(g.ToggleKey) == "string" then
 			if g.ToggleKey == "None" then
-				Global.ToggleKey = nil
+				E.Global.ToggleKey = nil
 			else
 				local okK, kc = pcall(function() return Enum.KeyCode[g.ToggleKey] end)
-				if okK and kc then Global.ToggleKey = kc end
+				if okK and kc then E.Global.ToggleKey = kc end
 			end
 		end
 	end
 
 	if type(data.Groups) == "table" then
-		for _, id in ipairs(ALL_GROUP_IDS) do
+		for _, id in ipairs(E.ALL_GROUP_IDS) do
 			local src = data.Groups[id]
 			if type(src) == "table" then
-				local g = Groups[id]
+				local g = E.Groups[id]
 				if type(src.Enabled) == "boolean" then g.Enabled = src.Enabled end
 				if type(src.NameEsp) == "boolean" then g.NameEsp = src.NameEsp end
 				g.FillColor = arrToColor(src.FillColor) or g.FillColor
@@ -629,7 +648,7 @@ local function loadConfig()
 	if type(data.AutoGroups) == "table" then
 		for id, src in pairs(data.AutoGroups) do
 			if type(id) == "string" and string.sub(id, 1, 5) == "Auto:" and type(src) == "table" then
-				PendingAuto[id] = src
+				E.PendingAuto[id] = src
 			end
 		end
 	end
@@ -644,42 +663,42 @@ local function loadConfig()
 				o.OutlineColor = arrToColor(t.OutlineColor)
 				if tonumber(t.FillTransparency) then o.FillTransparency = clamp(tonumber(t.FillTransparency), 0, 1) end
 				if tonumber(t.OutlineTransparency) then o.OutlineTransparency = clamp(tonumber(t.OutlineTransparency), 0, 1) end
-				Overrides[key] = o
+				E.Overrides[key] = o
 			end
 		end
 	end
 
 	if type(data.Warning) == "table" then
 		local w = data.Warning
-		if type(w.Enabled) == "boolean" then Warn.Enabled = w.Enabled end
+		if type(w.Enabled) == "boolean" then E.Warn.Enabled = w.Enabled end
 		if type(w.Groups) == "table" then
 			local set = {}
 			for k, v in pairs(w.Groups) do
-				if type(k) == "string" and v == true and GroupLabel[k] then set[k] = true end
+				if type(k) == "string" and v == true and E.GroupLabel[k] then set[k] = true end
 			end
-			Warn.Groups = set
-		elseif type(w.Group) == "string" and GroupLabel[w.Group] then
-			Warn.Groups = {[w.Group] = true}
+			E.Warn.Groups = set
+		elseif type(w.Group) == "string" and E.GroupLabel[w.Group] then
+			E.Warn.Groups = {[w.Group] = true}
 		end
-		if w.Info == "Role" or w.Info == "Name" or w.Info == "Display" then Warn.Info = w.Info end
-		if tonumber(w.PosX) then Warn.PosX = clamp(tonumber(w.PosX), -500, 1500) end
-		if tonumber(w.PosY) then Warn.PosY = clamp(tonumber(w.PosY), -500, 1500) end
-		if tonumber(w.Radius) then Warn.Radius = clamp(tonumber(w.Radius), 10, 5000) end
-		if tonumber(w.StudsPerMeter) then Warn.StudsPerMeter = clamp(tonumber(w.StudsPerMeter), 0.1, 10) end
-		if type(w.Template) == "string" and w.Template ~= "" then Warn.Template = string.sub(w.Template, 1, 120) end
-		if tonumber(w.TextSize) then Warn.TextSize = clamp(tonumber(w.TextSize), 10, 80) end
-		Warn.Color = arrToColor(w.Color) or Warn.Color
-		if tonumber(w.Transparency) then Warn.Transparency = clamp(tonumber(w.Transparency), 0, 1) end
-		if type(w.OutlineEnabled) == "boolean" then Warn.OutlineEnabled = w.OutlineEnabled end
-		Warn.OutlineColor = arrToColor(w.OutlineColor) or Warn.OutlineColor
+		if w.Info == "Role" or w.Info == "Name" or w.Info == "Display" then E.Warn.Info = w.Info end
+		if tonumber(w.PosX) then E.Warn.PosX = clamp(tonumber(w.PosX), -500, 1500) end
+		if tonumber(w.PosY) then E.Warn.PosY = clamp(tonumber(w.PosY), -500, 1500) end
+		if tonumber(w.Radius) then E.Warn.Radius = clamp(tonumber(w.Radius), 10, 5000) end
+		if tonumber(w.StudsPerMeter) then E.Warn.StudsPerMeter = clamp(tonumber(w.StudsPerMeter), 0.1, 10) end
+		if type(w.Template) == "string" and w.Template ~= "" then E.Warn.Template = string.sub(w.Template, 1, 120) end
+		if tonumber(w.TextSize) then E.Warn.TextSize = clamp(tonumber(w.TextSize), 10, 80) end
+		E.Warn.Color = arrToColor(w.Color) or E.Warn.Color
+		if tonumber(w.Transparency) then E.Warn.Transparency = clamp(tonumber(w.Transparency), 0, 1) end
+		if type(w.OutlineEnabled) == "boolean" then E.Warn.OutlineEnabled = w.OutlineEnabled end
+		E.Warn.OutlineColor = arrToColor(w.OutlineColor) or E.Warn.OutlineColor
 	end
 
 	if type(data.Fps) == "table" then
-		if type(data.Fps.Enabled) == "boolean" then FpsOn.Enabled = data.Fps.Enabled end
+		if type(data.Fps.Enabled) == "boolean" then E.FpsOn.Enabled = data.Fps.Enabled end
 		if type(data.Fps.Options) == "table" then
-			for _, opt in ipairs(FPS_OPTIONS) do
+			for _, opt in ipairs(E.FPS_OPTIONS) do
 				if type(data.Fps.Options[opt.Id]) == "boolean" then
-					FpsOn.Options[opt.Id] = data.Fps.Options[opt.Id]
+					E.FpsOn.Options[opt.Id] = data.Fps.Options[opt.Id]
 				end
 			end
 		end
@@ -687,32 +706,32 @@ local function loadConfig()
 
 	if type(data.Mobile) == "table" then
 		local m = data.Mobile
-		if type(m.Enabled) == "boolean" then MobileCfg.Enabled = m.Enabled end
-		if type(m.Locked) == "boolean" then MobileCfg.Locked = m.Locked end
-		if type(m.Text) == "string" and m.Text ~= "" then MobileCfg.Text = string.sub(m.Text, 1, 6) end
-		if tonumber(m.Size) then MobileCfg.Size = clamp(tonumber(m.Size), 36, 100) end
-		if tonumber(m.Transparency) then MobileCfg.Transparency = clamp(tonumber(m.Transparency), 0, 0.9) end
-		MobileCfg.Color = arrToColor(m.Color) or MobileCfg.Color
-		if tonumber(m.CornerPx) then MobileCfg.CornerPx = clamp(tonumber(m.CornerPx), 0, 50) end
-		if type(m.OutlineEnabled) == "boolean" then MobileCfg.OutlineEnabled = m.OutlineEnabled end
-		if tonumber(m.OutlineTransparency) then MobileCfg.OutlineTransparency = clamp(tonumber(m.OutlineTransparency), 0, 0.9) end
-		MobileCfg.OutlineColor = arrToColor(m.OutlineColor) or MobileCfg.OutlineColor
+		if type(m.Enabled) == "boolean" then E.MobileCfg.Enabled = m.Enabled end
+		if type(m.Locked) == "boolean" then E.MobileCfg.Locked = m.Locked end
+		if type(m.Text) == "string" and m.Text ~= "" then E.MobileCfg.Text = string.sub(m.Text, 1, 6) end
+		if tonumber(m.Size) then E.MobileCfg.Size = clamp(tonumber(m.Size), 36, 100) end
+		if tonumber(m.Transparency) then E.MobileCfg.Transparency = clamp(tonumber(m.Transparency), 0, 0.9) end
+		E.MobileCfg.Color = arrToColor(m.Color) or E.MobileCfg.Color
+		if tonumber(m.CornerPx) then E.MobileCfg.CornerPx = clamp(tonumber(m.CornerPx), 0, 50) end
+		if type(m.OutlineEnabled) == "boolean" then E.MobileCfg.OutlineEnabled = m.OutlineEnabled end
+		if tonumber(m.OutlineTransparency) then E.MobileCfg.OutlineTransparency = clamp(tonumber(m.OutlineTransparency), 0, 0.9) end
+		E.MobileCfg.OutlineColor = arrToColor(m.OutlineColor) or E.MobileCfg.OutlineColor
 		if tonumber(m.X) and tonumber(m.Y) then
-			MobileCfg.X = tonumber(m.X)
-			MobileCfg.Y = tonumber(m.Y)
+			E.MobileCfg.X = tonumber(m.X)
+			E.MobileCfg.Y = tonumber(m.Y)
 		end
 	end
 
 	if type(data.UI) == "table" then
 		local u = data.UI
-		if tonumber(u.X) then uiState.X = tonumber(u.X) end
-		if tonumber(u.Y) then uiState.Y = tonumber(u.Y) end
-		if tonumber(u.W) then uiState.W = clamp(tonumber(u.W), MIN_W, MAX_W) end
-		if tonumber(u.H) then uiState.H = clamp(tonumber(u.H), MIN_H, MAX_H) end
-		if type(u.Minimized) == "boolean" then uiState.Minimized = u.Minimized end
+		if tonumber(u.X) then E.uiState.X = tonumber(u.X) end
+		if tonumber(u.Y) then E.uiState.Y = tonumber(u.Y) end
+		if tonumber(u.W) then E.uiState.W = clamp(tonumber(u.W), MIN_W, MAX_W) end
+		if tonumber(u.H) then E.uiState.H = clamp(tonumber(u.H), MIN_H, MAX_H) end
+		if type(u.Minimized) == "boolean" then E.uiState.Minimized = u.Minimized end
 		if type(u.Collapsed) == "table" then
 			for k, v in pairs(u.Collapsed) do
-				if type(k) == "string" and type(v) == "boolean" then UiCollapsed[k] = v end
+				if type(k) == "string" and type(v) == "boolean" then E.UiCollapsed[k] = v end
 			end
 		end
 	end
@@ -721,39 +740,39 @@ end
 loadConfig()
 
 local function trackEngine(conn)
-	EngineConns[#EngineConns + 1] = conn
+	E.EngineConns[#E.EngineConns + 1] = conn
 	return conn
 end
 
 local function trackUi(conn)
-	UiConns[#UiConns + 1] = conn
+	E.UiConns[#E.UiConns + 1] = conn
 	return conn
 end
 
-local Targets = {}
-local KeyCount = {}
-local KeyMeta = {}
-local GroupCounts = {}
-local Watched = {}
-local WatchGroup = {}
-local totalTargets = 0
-local namesDirty = true
-local rangeDirty = true
-local catalogDirty = true
-local resolvedCache = {}
-local lastRun = 0
-local PlayerChar = {}
-local PlayerConns = {}
-local RetryTries = {}
-local PRICE_NAMES = {"Price", "Value", "Cost", "Worth", "Cash"}
-local AutoGroupColor = {}
+E.Targets = {}
+E.CTargets = {}
+E.KeyCount = {}
+E.KeyMeta = {}
+E.GroupCounts = {}
+E.Watched = {}
+E.WatchGroup = {}
+E.totalTargets = 0
+E.namesDirty = true
+E.catalogDirty = true
+E.resolvedCache = {}
+E.lastRun = 0
+E.PlayerChar = {}
+E.PlayerConns = {}
+E.PRICE_NAMES = {"Price", "Value", "Cost", "Worth", "Cash"}
+E.AutoGroupColor = {}
 
-local CustomDirty = false
-local PlayersDirty = false
+E.CustomDirty = false
+E.CustomInfo = {}
+E.PlayersDirty = false
 
 local function markAll()
-	resolvedCache = {}
-	namesDirty = true
+	E.resolvedCache = {}
+	E.namesDirty = true
 end
 
 local function markKey()
@@ -765,11 +784,11 @@ local function setIfChanged(obj, prop, value)
 end
 
 local function passesFilter(key)
-	local list = Global.Filters
+	local list = E.Global.Filters
 	if not list or #list == 0 then return true end
 	local group, name = string.match(key, "^([^/]*)/(.*)$")
 	name = string.lower(name or key)
-	local label = string.lower(GroupLabel[group or ""] or "")
+	local label = string.lower(E.GroupLabel[group or ""] or "")
 	for _, q in ipairs(list) do
 		if string.find(name, q, 1, true) or string.find(label, q, 1, true) then return true end
 	end
@@ -778,34 +797,40 @@ end
 
 local function teamOK(group)
 	if string.sub(group, 1, 5) == "Auto:" or group == "Custom" then return true end
-	return not TeamSet[group] or Global.SdrpEnabled
+	return not E.TeamSet[group] or E.Global.SdrpEnabled
 end
 
-local function overrideNameOn(group)
-	local prefix = group .. "/"
-	for k, o in pairs(Overrides) do
-		if o.NameEsp == true and string.sub(k, 1, #prefix) == prefix then return true end
-	end
-	return false
+local function smartColorFor(name)
+	local lower = string.lower(name)
+	local h = 0
+	for i = 1, #lower do h = (h * 31 + string.byte(lower, i)) % 2147483647 end
+	local hue = ((h % 24) / 24 + (h % 7) / 170) % 1
+	return Color3.fromHSV(hue, 0.8, 1)
 end
 
 local function resolve(key, group)
-	local cached = resolvedCache[key]
+	local cached = E.resolvedCache[key]
 	if cached then return cached end
-	local g = Groups[group] or {}
-	local o = Overrides[key] or {}
+	local g = E.Groups[group] or {}
+	local o = E.Overrides[key] or {}
 	local active = o.Enabled ~= false and passesFilter(key) and teamOK(group)
 	local r = {
-		HL = Global.Enabled and g.Enabled == true and active,
-		Name = Global.NameEsp and (o.NameEsp == true or (o.NameEsp == nil and g.NameEsp == true)) and active,
-		FillOn = Global.FillEnabled ~= false,
-		OutlineOn = Global.OutlineEnabled ~= false,
+		HL = E.Global.Enabled and g.Enabled == true and active,
+		Name = E.Global.NameEsp and (o.NameEsp == true or (o.NameEsp == nil and g.NameEsp == true)) and active,
+		FillOn = E.Global.FillEnabled ~= false,
+		OutlineOn = E.Global.OutlineEnabled ~= false,
 		FillColor = o.FillColor or g.FillColor or Color3.new(1, 1, 1),
 		FillTransparency = o.FillTransparency or g.FillTransparency or 0.5,
 		OutlineColor = o.OutlineColor or g.OutlineColor or Color3.new(1, 1, 1),
 		OutlineTransparency = o.OutlineTransparency or g.OutlineTransparency or 0,
 	}
-	resolvedCache[key] = r
+		if E.Global.SmartColor and o.FillColor == nil then
+		local name = string.match(key, "^[^/]*/(.*)$") or key
+		local c = smartColorFor(name)
+		r.FillColor = c
+		r.OutlineColor = c
+	end
+	E.resolvedCache[key] = r
 	return r
 end
 
@@ -819,11 +844,11 @@ local function formatMoney(v)
 end
 
 local function readPrice(inst)
-	for _, n in ipairs(PRICE_NAMES) do
+	for _, n in ipairs(E.PRICE_NAMES) do
 		local a = inst:GetAttribute(n)
 		if type(a) == "number" then return a end
 	end
-	for _, n in ipairs(PRICE_NAMES) do
+	for _, n in ipairs(E.PRICE_NAMES) do
 		local c = inst:FindFirstChild(n)
 		if c and c:IsA("ValueBase") and type(c.Value) == "number" then return c.Value end
 	end
@@ -857,10 +882,10 @@ end
 local function nameText(data)
 	local parts = {data.Name}
 	if data.Price then parts[#parts + 1] = formatMoney(data.Price) end
-	if Global.NameRole and data.Role and data.Role ~= data.Name then
+	if E.Global.NameRole and data.Role and data.Role ~= data.Name then
 		parts[#parts + 1] = "(" .. data.Role .. ")"
 	end
-	if Global.NameDistance and data.Dist then
+	if E.Global.NameDistance and data.Dist then
 		parts[#parts + 1] = string.format("[%dm]", math.floor(data.Dist + 0.5))
 	end
 	return table.concat(parts, "  ")
@@ -871,23 +896,23 @@ local function setCounted(data, on)
 	data.Counted = on
 	local key = data.Key
 	if on then
-		KeyCount[key] = (KeyCount[key] or 0) + 1
-		if not KeyMeta[key] then KeyMeta[key] = {Group = data.Group, Name = data.Name} end
-		GroupCounts[data.Group] = (GroupCounts[data.Group] or 0) + 1
-		totalTargets = totalTargets + 1
+		E.KeyCount[key] = (E.KeyCount[key] or 0) + 1
+		if not E.KeyMeta[key] then E.KeyMeta[key] = {Group = data.Group, Name = data.Name} end
+		E.GroupCounts[data.Group] = (E.GroupCounts[data.Group] or 0) + 1
+		E.totalTargets = E.totalTargets + 1
 	else
-		local n = (KeyCount[key] or 1) - 1
+		local n = (E.KeyCount[key] or 1) - 1
 		if n <= 0 then
-			KeyCount[key] = nil
-			KeyMeta[key] = nil
+			E.KeyCount[key] = nil
+			E.KeyMeta[key] = nil
 		else
-			KeyCount[key] = n
+			E.KeyCount[key] = n
 		end
-		GroupCounts[data.Group] = math.max(0, (GroupCounts[data.Group] or 1) - 1)
-		totalTargets = math.max(0, totalTargets - 1)
+		E.GroupCounts[data.Group] = math.max(0, (E.GroupCounts[data.Group] or 1) - 1)
+		E.totalTargets = math.max(0, E.totalTargets - 1)
 	end
-	namesDirty = true
-	catalogDirty = true
+	E.namesDirty = true
+	E.catalogDirty = true
 end
 
 local function makeNameTag(data)
@@ -912,7 +937,7 @@ local function makeNameTag(data)
 	label.Name = "Name"
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = FONT_BOLD
+	label.Font = E.FONT_BOLD
 	label.TextSize = 14
 	label.TextScaled = false
 	label.TextWrapped = false
@@ -931,6 +956,11 @@ end
 local function applyHighlight(data, r)
 	if r.HL and data.InRange then
 		local hl = data.Highlight
+		if hl and (hl.Parent ~= data.Anchor or hl.Adornee ~= data.Anchor) then
+			pcall(function() hl:Destroy() end)
+			hl = nil
+			data.Highlight = nil
+		end
 		if not hl then
 			hl = Instance.new("Highlight")
 			hl.Name = "EspHighlight"
@@ -944,7 +974,7 @@ local function applyHighlight(data, r)
 		setIfChanged(hl, "OutlineColor", r.OutlineColor)
 		setIfChanged(hl, "FillTransparency", r.FillOn and r.FillTransparency or 1)
 		setIfChanged(hl, "OutlineTransparency", r.OutlineOn and r.OutlineTransparency or 1)
-		setIfChanged(hl, "DepthMode", Global.AlwaysOnTop and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded)
+		setIfChanged(hl, "DepthMode", E.Global.AlwaysOnTop and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded)
 	elseif data.Highlight then
 		setIfChanged(data.Highlight, "Enabled", false)
 	end
@@ -970,51 +1000,59 @@ end
 
 local function applyTarget(data)
 	local r = resolve(data.Key, data.Group)
+	if data.IsFriend and not (E.Overrides[data.Key] or {}).FillColor then
+		local fv = E.Global.FriendColor or {80, 255, 120}
+		local fc = Color3.fromRGB(fv[1], fv[2], fv[3])
+		r = {HL = r.HL, Name = r.Name, FillOn = r.FillOn, OutlineOn = r.OutlineOn, FillColor = fc, FillTransparency = r.FillTransparency, OutlineColor = fc, OutlineTransparency = r.OutlineTransparency}
+	end
 	setCounted(data, r.HL or r.Name)
 	applyHighlight(data, r)
 	applyName(data, r)
 end
 
 local function addTarget(inst, group, displayName, extra)
-	if Targets[inst] then return end
+	local tbl = group == "Custom" and E.CTargets or E.Targets
+	if tbl[inst] then return end
 	local anchor = anchorOf(inst)
 	if not anchor then return end
-	local name = displayName or (group == "Loot" and readLootName(inst)) or inst.Name
-	Targets[inst] = {
+		local name = (extra and extra.Label) or displayName or (group == "Loot" and readLootName(inst)) or inst.Name
+	tbl[inst] = {
 		Instance = inst,
 		Anchor = anchor,
 		Group = group,
 		Name = name,
-		Key = group .. "/" .. name,
+		Query = extra and extra.Query,
+		Key = group .. "/" .. ((extra and extra.Query) or name),
 		Role = extra and extra.Role or name,
 		Username = extra and extra.Username or inst.Name,
 		Price = group == "Loot" and readPrice(inst) or nil,
 		InRange = true,
 		Counted = false,
 	}
-	namesDirty = true
+	E.namesDirty = true
 end
 
-local function removeTarget(inst)
-	local data = Targets[inst]
+local function removeTarget(inst, tbl)
+	tbl = tbl or E.Targets
+	local data = tbl[inst]
 	if not data then return end
-	Targets[inst] = nil
+	tbl[inst] = nil
 	setCounted(data, false)
 	if data.Highlight then pcall(function() data.Highlight:Destroy() end) end
 	if data.Gui then pcall(function() data.Gui:Destroy() end) end
-	namesDirty = true
+	E.namesDirty = true
 end
 
 local function unwatch(folder)
-	local conns = Watched[folder]
+	local conns = E.Watched[folder]
 	if not conns then return end
-	Watched[folder] = nil
-	WatchGroup[folder] = nil
+	E.Watched[folder] = nil
+	E.WatchGroup[folder] = nil
 	for _, c in ipairs(conns) do c:Disconnect() end
 end
 
 local function removeTree(inst)
-	if Watched[inst] then
+	if E.Watched[inst] then
 		unwatch(inst)
 		for _, child in ipairs(inst:GetChildren()) do removeTree(child) end
 	end
@@ -1022,10 +1060,10 @@ local function removeTree(inst)
 end
 
 local function watchFolder(folder, group)
-	if Watched[folder] then return end
+	if E.Watched[folder] then return end
 	local conns = {}
-	Watched[folder] = conns
-	WatchGroup[folder] = group
+	E.Watched[folder] = conns
+	E.WatchGroup[folder] = group
 	local function handle(child)
 		if child:IsA("Folder") then
 			watchFolder(child, group)
@@ -1040,14 +1078,14 @@ end
 
 local function rescanWatched()
 	local list = {}
-	for folder, group in pairs(WatchGroup) do list[#list + 1] = {folder, group} end
+	for folder, group in pairs(E.WatchGroup) do list[#list + 1] = {folder, group} end
 	for _, entry in ipairs(list) do
 		local folder, group = entry[1], entry[2]
-		if Watched[folder] then
+		if E.Watched[folder] then
 			for _, child in ipairs(folder:GetChildren()) do
 				if child:IsA("Folder") then
-					if not Watched[child] then watchFolder(child, group) end
-				elseif not Targets[child] then
+					if not E.Watched[child] then watchFolder(child, group) end
+				elseif not E.Targets[child] then
 					addTarget(child, group)
 				end
 			end
@@ -1055,65 +1093,80 @@ local function rescanWatched()
 	end
 end
 
+local function allEntries()
+	local out = {}
+	for inst, data in pairs(E.Targets) do out[#out + 1] = {inst, data, E.Targets} end
+	for inst, data in pairs(E.CTargets) do out[#out + 1] = {inst, data, E.CTargets} end
+	return out
+end
+
+local function updateEntry(inst, data, tbl, origin)
+	if not inst.Parent or not data.Anchor.Parent then
+		removeTarget(inst, tbl)
+		return
+	end
+	local pos = posOf(data.Anchor)
+	data.Dist = origin and (pos - origin).Magnitude or nil
+	local g = E.Groups[data.Group] or {}
+	local maxD = (g.MaxDistance or 0) > 0 and g.MaxDistance or E.Global.MaxDistance
+	local inRange = true
+	if maxD > 0 and data.Dist then inRange = data.Dist <= maxD end
+	data.InRange = inRange
+	if data.Group == "Loot" then
+		local p = readPrice(inst)
+		if p ~= data.Price then
+			data.Price = p
+			E.namesDirty = true
+		end
+	end
+	applyTarget(data)
+end
+
 local function runAll()
-	local char = LocalPlayer.Character
+	local char = E.LocalPlayer.Character
 	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
 	local origin = root and root.Position
-	for inst, data in pairs(Targets) do
-		if not inst.Parent or not data.Anchor.Parent then
-			removeTarget(inst)
-		else
-			local pos = posOf(data.Anchor)
-			data.Dist = origin and (pos - origin).Magnitude or nil
-			local g = Groups[data.Group] or {}
-			local maxD = (g.MaxDistance or 0) > 0 and g.MaxDistance or Global.MaxDistance
-			local inRange = true
-			if maxD > 0 and data.Dist then inRange = data.Dist <= maxD end
-			data.InRange = inRange
-			if data.Group == "Loot" then
-				local p = readPrice(inst)
-				if p ~= data.Price then
-					data.Price = p
-					namesDirty = true
-				end
-			end
-			applyTarget(data)
+	for _, entry in ipairs(allEntries()) do
+		local ok, err = pcall(updateEntry, entry[1], entry[2], entry[3], origin)
+		if not ok then
+			removeTarget(entry[1], entry[3])
+			warn("[HLESP] target error: " .. tostring(err))
 		end
 	end
 end
 
 local function ensureAutoGroup(team)
 	local id = "Auto:" .. team.Name
-	if not Groups[id] then
+	if not E.Groups[id] then
 		local g = copyGroupDefaults("Others")
 		g.Enabled = true
 		g.FillColor = team.TeamColor.Color
-		AutoGroupColor[id] = team.TeamColor.Color
-		if PendingAuto[id] then applyGroupSaved(g, PendingAuto[id]) end
-		Groups[id] = g
-		GroupLabel[id] = team.Name
-		TeamSet[id] = true
-		AutoTeamIds[#AutoTeamIds + 1] = id
-		catalogDirty = true
+		E.AutoGroupColor[id] = team.TeamColor.Color
+		if E.PendingAuto[id] then applyGroupSaved(g, E.PendingAuto[id]) end
+		E.Groups[id] = g
+		E.GroupLabel[id] = team.Name
+		E.TeamSet[id] = true
+		E.AutoTeamIds[#E.AutoTeamIds + 1] = id
+		E.catalogDirty = true
 		markAll()
 	end
 	return id
 end
 
 local function setGlobal(key, value)
-	if Global[key] == value then return end
-	Global[key] = value
+	if E.Global[key] == value then return end
+	E.Global[key] = value
 	markAll()
 	scheduleSave()
 end
 
 local function setGroup(id, key, value)
-	local g = Groups[id]
+	local g = E.Groups[id]
 	if g[key] == value then return end
 	g[key] = value
 	if key == "Enabled" and value == true then
 		local prefix = id .. "/"
-		for okey, o in pairs(Overrides) do
+		for okey, o in pairs(E.Overrides) do
 			if o.Enabled == false and string.sub(okey, 1, #prefix) == prefix then
 				o.Enabled = nil
 			end
@@ -1124,10 +1177,10 @@ local function setGroup(id, key, value)
 end
 
 local function setOverride(key, field, value)
-	local o = Overrides[key]
+	local o = E.Overrides[key]
 	if not o then
 		o = {}
-		Overrides[key] = o
+		E.Overrides[key] = o
 	end
 	if o[field] == value then return end
 	o[field] = value
@@ -1136,21 +1189,21 @@ local function setOverride(key, field, value)
 end
 
 local function setWarn(key, value)
-	if Warn[key] == value then return end
-	Warn[key] = value
+	if E.Warn[key] == value then return end
+	E.Warn[key] = value
 	scheduleSave()
 end
 
-local drag = nil
-local scrollers = {}
+E.drag = nil
+E.scrollers = {}
 
 local function setScrolling(on)
-	for i = 1, #scrollers do scrollers[i].ScrollingEnabled = on end
+	for i = 1, #E.scrollers do E.scrollers[i].ScrollingEnabled = on end
 end
 
 local function beginDrag(input, onMove, onEnd)
-	if drag then return end
-	drag = {
+	if E.drag then return end
+	E.drag = {
 		Input = input,
 		Mouse = input.UserInputType == Enum.UserInputType.MouseButton1,
 		Move = onMove,
@@ -1161,14 +1214,14 @@ local function beginDrag(input, onMove, onEnd)
 end
 
 local function endDrag()
-	local d = drag
-	drag = nil
+	local d = E.drag
+	E.drag = nil
 	setScrolling(true)
 	if d and d.OnEnd then d.OnEnd() end
 end
 
-trackUi(UserInputService.InputChanged:Connect(function(input)
-	local d = drag
+trackUi(E.UserInputService.InputChanged:Connect(function(input)
+	local d = E.drag
 	if not d then return end
 	if d.Mouse then
 		if input.UserInputType == Enum.UserInputType.MouseMovement then d.Move(input.Position) end
@@ -1177,15 +1230,17 @@ trackUi(UserInputService.InputChanged:Connect(function(input)
 	end
 end))
 
-trackUi(UserInputService.InputEnded:Connect(function(input)
-	local d = drag
+trackUi(E.UserInputService.InputEnded:Connect(function(input)
+	local d = E.drag
 	if not d then return end
 	local ended = (d.Mouse and input.UserInputType == Enum.UserInputType.MouseButton1) or (not d.Mouse and input == d.Input)
 	if ended then endDrag() end
 end))
 
-trackUi(UserInputService.WindowFocusReleased:Connect(endDrag))
+trackUi(E.UserInputService.WindowFocusReleased:Connect(endDrag))
 
+E.Fx = {}
+do
 local PARTICLE_CLASSES = {ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true, Sparkles = true}
 local POSTFX_CLASSES = {BloomEffect = true, BlurEffect = true, SunRaysEffect = true, ColorCorrectionEffect = true, DepthOfFieldEffect = true}
 local FpsRecords = setmetatable({}, {__mode = "k"})
@@ -1207,7 +1262,7 @@ end
 
 local function fpsCaptureBaseline()
 	if FpsBaseline then return end
-	local base = {Shadows = Lighting.GlobalShadows}
+	local base = {Shadows = E.Lighting.GlobalShadows}
 	local ok, rendering = pcall(function() return settings().Rendering end)
 	if ok and rendering then
 		local okQ, q = pcall(function() return rendering.QualityLevel end)
@@ -1223,7 +1278,7 @@ local function fpsRestoreBaseline()
 	local base = FpsBaseline
 	FpsBaseline = nil
 	if not base then return end
-	pcall(function() Lighting.GlobalShadows = base.Shadows end)
+	pcall(function() E.Lighting.GlobalShadows = base.Shadows end)
 	if base.Rendering and base.Quality ~= nil then
 		pcall(function() base.Rendering.QualityLevel = base.Quality end)
 	end
@@ -1239,7 +1294,7 @@ local function fpsRestoreRecords()
 end
 
 local function fpsApplyTo(inst)
-	local o = FpsOn.Options
+	local o = E.FpsOn.Options
 	local cn = inst.ClassName
 	if o.SmoothPlastic and inst:IsA("BasePart") and not inst:IsA("Terrain") then
 		fpsSet(inst, "Material", Enum.Material.SmoothPlastic)
@@ -1254,15 +1309,15 @@ local function fpsApplyTo(inst)
 end
 
 local function fpsApplyGlobal()
-	local o = FpsOn.Options
-	if o.NoShadows then pcall(function() Lighting.GlobalShadows = false end) end
+	local o = E.FpsOn.Options
+	if o.NoShadows then pcall(function() E.Lighting.GlobalShadows = false end) end
 	if o.LowQuality and FpsBaseline and FpsBaseline.Rendering then
 		pcall(function() FpsBaseline.Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
 	end
 end
 
 local function fpsRoots()
-	return {workspace, Lighting}
+	return {workspace, E.Lighting}
 end
 
 local fpsPending = {}
@@ -1272,7 +1327,7 @@ local function fpsFlushPending()
 	fpsFlushQueued = false
 	local batch = fpsPending
 	fpsPending = {}
-	if not FpsOn.Enabled then return end
+	if not E.FpsOn.Enabled then return end
 	for _, d in ipairs(batch) do
 		if d.Parent then fpsApplyTo(d) end
 	end
@@ -1293,7 +1348,7 @@ local function fpsRun()
 		local n = 0
 		for _, root in ipairs(fpsRoots()) do
 			for _, d in ipairs(root:GetDescendants()) do
-				if job ~= fpsJob or not FpsOn.Enabled then return end
+				if job ~= fpsJob or not E.FpsOn.Enabled then return end
 				fpsApplyTo(d)
 				n = n + 1
 				if n % 300 == 0 then task.wait() end
@@ -1303,13 +1358,13 @@ local function fpsRun()
 end
 
 local function fpsEnforceShadows()
-	if FpsOn.Enabled and FpsOn.Options.NoShadows and Lighting.GlobalShadows then
-		pcall(function() Lighting.GlobalShadows = false end)
+	if E.FpsOn.Enabled and E.FpsOn.Options.NoShadows and E.Lighting.GlobalShadows then
+		pcall(function() E.Lighting.GlobalShadows = false end)
 	end
 end
 
-local function fpsStop()
-	FpsOn.Enabled = false
+function E.Fx.stop()
+	E.FpsOn.Enabled = false
 	fpsJob = fpsJob + 1
 	for _, c in ipairs(FpsConns) do pcall(function() c:Disconnect() end) end
 	FpsConns = {}
@@ -1317,28 +1372,30 @@ local function fpsStop()
 	fpsRestoreBaseline()
 end
 
-local function fpsStart()
-	fpsStop()
-	FpsOn.Enabled = true
+function E.Fx.start()
+	E.Fx.stop()
+	E.FpsOn.Enabled = true
 	fpsCaptureBaseline()
 	fpsApplyGlobal()
 	for _, root in ipairs(fpsRoots()) do
 		FpsConns[#FpsConns + 1] = root.DescendantAdded:Connect(function(d)
-			if FpsOn.Enabled then fpsQueue(d) end
+			if E.FpsOn.Enabled then fpsQueue(d) end
 		end)
 	end
-	FpsConns[#FpsConns + 1] = Lighting:GetPropertyChangedSignal("GlobalShadows"):Connect(fpsEnforceShadows)
+	FpsConns[#FpsConns + 1] = E.Lighting:GetPropertyChangedSignal("GlobalShadows"):Connect(fpsEnforceShadows)
 	fpsRun()
 end
 
 local fpsRestartQueued = false
-local function fpsRequestRestart()
+function E.Fx.restart()
 	if fpsRestartQueued then return end
 	fpsRestartQueued = true
 	task.defer(function()
 		fpsRestartQueued = false
-		if FpsOn.Enabled then fpsStart() end
+		if E.FpsOn.Enabled then E.Fx.start() end
 	end)
+end
+
 end
 
 local function purgeOld()
@@ -1347,22 +1404,22 @@ local function purgeOld()
 		local ok, h = pcall(gethui)
 		if ok and typeof(h) == "Instance" then holders[#holders + 1] = h end
 	end
-	holders[#holders + 1] = CoreGui
-	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	holders[#holders + 1] = E.CoreGui
+	local pg = E.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	if pg then holders[#holders + 1] = pg end
 	for _, h in ipairs(holders) do
-		local old = h:FindFirstChild(GUI_NAME)
+		local old = h:FindFirstChild(E.GUI_NAME)
 		while old do
 			old:Destroy()
-			old = h:FindFirstChild(GUI_NAME)
+			old = h:FindFirstChild(E.GUI_NAME)
 		end
 	end
 end
 
 purgeOld()
 
-local Gui = New("ScreenGui", {
-	Name = GUI_NAME,
+E.Gui = New("ScreenGui", {
+	Name = E.GUI_NAME,
 	ResetOnSpawn = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	DisplayOrder = 500,
@@ -1373,37 +1430,38 @@ do
 	if type(gethui) == "function" then
 		local ok, h = pcall(gethui)
 		if ok and typeof(h) == "Instance" then
-			Gui.Parent = h
+			E.Gui.Parent = h
 			parented = true
 		end
 	end
 	if not parented then
-		local ok = pcall(function() Gui.Parent = CoreGui end)
-		parented = ok and Gui.Parent ~= nil
+		local ok = pcall(function() E.Gui.Parent = E.CoreGui end)
+		parented = ok and E.Gui.Parent ~= nil
 	end
-	if not parented then Gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+	if not parented then E.Gui.Parent = E.LocalPlayer:WaitForChild("PlayerGui") end
 end
 
-local UI = (function()
-local renders = {}
+E.UI = (function()
+local U = {}
+U.renders = {}
 local function addRender(fn)
-	renders[#renders + 1] = fn
+	U.renders[#U.renders + 1] = fn
 	return fn
 end
 
-local pickedRenders = {}
+U.pickedRenders = {}
 
 local function refreshAll()
-	for i = 1, #renders do renders[i]() end
+	for i = 1, #U.renders do U.renders[i]() end
 	local copy = {}
-	for i = 1, #pickedRenders do copy[i] = pickedRenders[i] end
+	for i = 1, #U.pickedRenders do copy[i] = U.pickedRenders[i] end
 	for i = 1, #copy do copy[i]() end
 end
 
 local function makeDivider(parent)
 	return New("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = Theme.Divider,
+		BackgroundColor3 = E.Theme.Divider,
 		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
 		LayoutOrder = nextOrder(parent),
@@ -1414,28 +1472,28 @@ end
 local function makeSubtitle(parent, text)
 	return Label({
 		Text = string.upper(text),
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 9,
-		TextColor3 = Theme.Muted,
+		TextColor3 = E.Theme.Muted,
 		Size = UDim2.new(1, 0, 0, 14),
 		LayoutOrder = nextOrder(parent),
 		Parent = parent,
 	})
 end
 
-local cardApplies = {}
+U.cardApplies = {}
 
 local function makeCard(parent, title, desc, collapsible)
 	local card = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.Card,
+		BackgroundColor3 = E.Theme.Card,
 		BorderSizePixel = 0,
 		LayoutOrder = nextOrder(parent),
 		Parent = parent,
 	}, {
 		Corner(12),
-		Stroke(Theme.Stroke, 1, 0.2),
+		Stroke(E.Theme.Stroke, 1, 0.2),
 		Pad(12, 10, 12, 12),
 		New("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}),
 	})
@@ -1448,15 +1506,15 @@ local function makeCard(parent, title, desc, collapsible)
 	New("Frame", {
 		Position = UDim2.fromOffset(0, 5),
 		Size = UDim2.fromOffset(3, 10),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = E.Theme.Accent,
 		BorderSizePixel = 0,
 		Parent = head,
 	}, {Corner(2)})
 	local titleLabel = Label({
 		Text = string.upper(title),
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 10,
-		TextColor3 = Theme.Text,
+		TextColor3 = E.Theme.Text,
 		Position = UDim2.fromOffset(10, 0),
 		Size = UDim2.new(1, -10, 1, 0),
 		Parent = head,
@@ -1465,16 +1523,16 @@ local function makeCard(parent, title, desc, collapsible)
 	if collapsible ~= false then
 		local arrow = Label({
 			Text = "-",
-			Font = FONT_BOLD,
+			Font = E.FONT_BOLD,
 			TextSize = 12,
-			TextColor3 = Theme.Muted,
+			TextColor3 = E.Theme.Muted,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, 0, 0, 0),
 			Size = UDim2.fromOffset(18, 18),
 			Parent = head,
 		})
-				local open = UiCollapsed[title] ~= true
+				local open = E.UiCollapsed[title] ~= true
 		local hit = New("TextButton", {
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
@@ -1491,17 +1549,17 @@ local function makeCard(parent, title, desc, collapsible)
 		end
 		hit.MouseButton1Click:Connect(function()
 			open = not open
-			UiCollapsed[title] = not open
+			E.UiCollapsed[title] = not open
 			applyOpen()
 			scheduleSave()
 		end)
-		cardApplies[#cardApplies + 1] = applyOpen
+		U.cardApplies[#U.cardApplies + 1] = applyOpen
 	end
 if desc then
 		Label({
 			Text = desc,
 			TextSize = 11,
-			TextColor3 = Theme.Muted,
+			TextColor3 = E.Theme.Muted,
 			TextWrapped = true,
 			TextTruncate = Enum.TextTruncate.None,
 			Size = UDim2.new(1, 0, 0, 0),
@@ -1525,26 +1583,26 @@ local function makeSlider(parent, text, minV, maxV, decimals, getValue, setValue
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 0),
 		Size = UDim2.fromOffset(70, 18),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		ClearTextOnFocus = false,
 		Text = "",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = Theme.Accent,
+		TextColor3 = E.Theme.Accent,
 		Parent = row,
 	}, {Corner(6)})
 	local rail = New("Frame", {
-		Position = UDim2.new(0, 0, 0, 26),
-		Size = UDim2.new(1, 0, 0, 6),
-		BackgroundColor3 = gradientFn and Theme.White or Theme.Input,
+		Position = UDim2.new(0, 0, 0, 25),
+		Size = UDim2.new(1, 0, 0, 8),
+		BackgroundColor3 = gradientFn and E.Theme.White or E.Theme.Input,
 		BorderSizePixel = 0,
 		Parent = row,
 	}, {Corner(3)})
 	local grad = gradientFn and New("UIGradient", {Parent = rail}) or nil
 	local fill = New("Frame", {
 		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = E.Theme.Accent,
 		BackgroundTransparency = gradientFn and 1 or 0,
 		BorderSizePixel = 0,
 		Parent = rail,
@@ -1552,8 +1610,8 @@ local function makeSlider(parent, text, minV, maxV, decimals, getValue, setValue
 	local knob = New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = Theme.White,
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = E.Theme.White,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 		Parent = rail,
@@ -1630,7 +1688,7 @@ local function makeColorRow(parent, text, getColor, setColor)
 
 	local head = New("TextButton", {
 		Size = UDim2.new(1, 0, 0, 32),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
@@ -1644,12 +1702,12 @@ local function makeColorRow(parent, text, getColor, setColor)
 		Size = UDim2.fromOffset(18, 18),
 		BorderSizePixel = 0,
 		Parent = head,
-	}, {Corner(5), Stroke(Theme.White, 1, 0.6)})
+	}, {Corner(5), Stroke(E.Theme.White, 1, 0.6)})
 	local arrow = Label({
 		Text = "+",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 12,
-		TextColor3 = Theme.Muted,
+		TextColor3 = E.Theme.Muted,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -6, 0.5, 0),
@@ -1660,7 +1718,7 @@ local function makeColorRow(parent, text, getColor, setColor)
 	local body = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.CardHi,
+		BackgroundColor3 = E.Theme.CardHi,
 		BorderSizePixel = 0,
 		Visible = false,
 		LayoutOrder = 2,
@@ -1691,13 +1749,13 @@ local function makeColorRow(parent, text, getColor, setColor)
 
 	local hexBox = New("TextBox", {
 		Size = UDim2.new(1, 0, 0, 26),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		ClearTextOnFocus = false,
 		Text = "",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = Theme.Text,
+		TextColor3 = E.Theme.Text,
 		LayoutOrder = nextOrder(body),
 		Parent = body,
 	}, {Corner(6)})
@@ -1743,8 +1801,8 @@ local function makeToggle(parent, text, getValue, setValue)
 	local rail = New("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(38, 20),
-		BackgroundColor3 = Theme.Off,
+		Size = UDim2.fromOffset(42, 22),
+		BackgroundColor3 = E.Theme.Off,
 		BorderSizePixel = 0,
 		Parent = btn,
 	}, {Corner(10)})
@@ -1752,7 +1810,7 @@ local function makeToggle(parent, text, getValue, setValue)
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 3, 0.5, 0),
 		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = Theme.White,
+		BackgroundColor3 = E.Theme.White,
 		BorderSizePixel = 0,
 		Parent = rail,
 	}, {Corner(7)})
@@ -1760,16 +1818,16 @@ local function makeToggle(parent, text, getValue, setValue)
 	local function render()
 		if type(text) == "function" then toggleLabel.Text = text() end
 		local on = getValue() == true
-		play(rail, TI_FAST, {BackgroundColor3 = on and Theme.Accent or Theme.Off})
-		play(knob, TI_FAST, {Position = UDim2.new(0, on and 21 or 3, 0.5, 0)})
+		play(rail, E.TI_FAST, {BackgroundColor3 = on and E.Theme.Accent or E.Theme.Off})
+		play(knob, E.TI_FAST, {Position = UDim2.new(0, on and 23 or 3, 0.5, 0)})
 	end
 
 	btn.MouseButton1Click:Connect(function()
 		setValue(not (getValue() == true))
 		render()
 	end)
-	btn.MouseEnter:Connect(function() play(btn, TI_FAST, {BackgroundTransparency = 0.6, BackgroundColor3 = Theme.CardHi}) end)
-	btn.MouseLeave:Connect(function() play(btn, TI_FAST, {BackgroundTransparency = 1}) end)
+	btn.MouseEnter:Connect(function() play(btn, E.TI_FAST, {BackgroundTransparency = 0.6, BackgroundColor3 = E.Theme.CardHi}) end)
+	btn.MouseLeave:Connect(function() play(btn, E.TI_FAST, {BackgroundTransparency = 1}) end)
 
 	render()
 	return render
@@ -1778,18 +1836,18 @@ end
 local function makeButton(parent, text, onClick)
 	local b = New("TextButton", {
 		Size = UDim2.new(1, 0, 0, 30),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = text,
-		Font = FONT_MED,
+		Font = E.FONT_MED,
 		TextSize = 12,
-		TextColor3 = Theme.Text,
+		TextColor3 = E.Theme.Text,
 		LayoutOrder = nextOrder(parent),
 		Parent = parent,
 	}, {Corner(8)})
-	b.MouseEnter:Connect(function() play(b, TI_FAST, {BackgroundColor3 = Theme.Stroke}) end)
-	b.MouseLeave:Connect(function() play(b, TI_FAST, {BackgroundColor3 = Theme.Input}) end)
+	b.MouseEnter:Connect(function() play(b, E.TI_FAST, {BackgroundColor3 = E.Theme.Stroke}) end)
+	b.MouseLeave:Connect(function() play(b, E.TI_FAST, {BackgroundColor3 = E.Theme.Input}) end)
 	b.MouseButton1Click:Connect(onClick)
 	return b
 end
@@ -1797,7 +1855,7 @@ end
 local function makeSegment(parent, options, initial, onChange)
 	local holder = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 32),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		LayoutOrder = nextOrder(parent),
 		Parent = parent,
@@ -1809,9 +1867,9 @@ local function makeSegment(parent, options, initial, onChange)
 	local function paint()
 		for _, opt in ipairs(options) do
 			local on = opt.Id == current
-			play(buttons[opt.Id], TI_FAST, {
+			play(buttons[opt.Id], E.TI_FAST, {
 				BackgroundTransparency = on and 0 or 1,
-				TextColor3 = on and Theme.White or Theme.Muted,
+				TextColor3 = on and E.Theme.White or E.Theme.Muted,
 			})
 		end
 	end
@@ -1820,13 +1878,13 @@ local function makeSegment(parent, options, initial, onChange)
 		local b = New("TextButton", {
 			Size = UDim2.new(1 / n, -4, 1, -4),
 			Position = UDim2.new((i - 1) / n, 2, 0, 2),
-			BackgroundColor3 = Theme.Accent,
+			BackgroundColor3 = E.Theme.Accent,
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
 			Text = opt.Label,
-			Font = FONT_BOLD,
+			Font = E.FONT_BOLD,
 			TextSize = 11,
-			TextColor3 = Theme.Muted,
+			TextColor3 = E.Theme.Muted,
 			Parent = holder,
 		}, {Corner(7)})
 		buttons[opt.Id] = b
@@ -1849,10 +1907,10 @@ local function makeInfoRow(parent, text, valueText)
 		LayoutOrder = nextOrder(parent),
 		Parent = parent,
 	})
-	local label = Label({Text = text, TextSize = 12, TextColor3 = Theme.Muted, Size = UDim2.new(0.7, 0, 1, 0), Parent = row})
+	local label = Label({Text = text, TextSize = 12, TextColor3 = E.Theme.Muted, Size = UDim2.new(0.7, 0, 1, 0), Parent = row})
 	local value = Label({
 		Text = valueText or "",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.new(0.7, 0, 0, 0),
@@ -1862,123 +1920,146 @@ local function makeInfoRow(parent, text, valueText)
 	return {Label = label, Value = value}
 end
 
-local main = New("Frame", {
+U.main = New("Frame", {
 	Name = "Main",
-	Size = UDim2.fromOffset(uiState.W, uiState.H),
-	Position = UDim2.fromOffset(uiState.X or 20, uiState.Y or 80),
-	BackgroundColor3 = Theme.Bg,
+	Size = UDim2.fromOffset(E.uiState.W, E.uiState.H),
+	Position = UDim2.fromOffset(E.uiState.X or 20, E.uiState.Y or 80),
+	BackgroundColor3 = E.Theme.Bg,
 	BorderSizePixel = 0,
 	ClipsDescendants = true,
 	Active = true,
-	Parent = Gui,
-}, {Corner(14), Stroke(Theme.Stroke, 1, 0)})
+	Parent = E.Gui,
+}, {Corner(14), Stroke(E.Theme.Stroke, 1, 0)})
 
-local header = New("Frame", {
-	Size = UDim2.new(1, 0, 0, HEADER_H),
+U.header = New("Frame", {
+	Size = UDim2.new(1, 0, 0, E.HEADER_H),
 	BackgroundTransparency = 1,
 	Active = true,
-	Parent = main,
+	Parent = U.main,
 })
 New("Frame", {
 	Position = UDim2.fromOffset(14, 14),
 	Size = UDim2.fromOffset(10, 10),
-	BackgroundColor3 = Theme.Accent,
+	BackgroundColor3 = E.Theme.Accent,
 	BorderSizePixel = 0,
-	Parent = header,
+	Parent = U.header,
 }, {Corner(5)})
-Label({
-	Text = TITLE_TEXT,
-	Font = FONT_BOLD,
-	TextSize = 13,
+U.titleRow = New("Frame", {
 	Position = UDim2.fromOffset(32, 9),
 	Size = UDim2.new(1, -96, 0, 18),
-	Parent = header,
+	BackgroundTransparency = 1,
+	Parent = U.header,
+}, {New("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	VerticalAlignment = Enum.VerticalAlignment.Center,
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+})})
+Label({
+	Text = E.TITLE_TEXT,
+	Font = E.FONT_BOLD,
+	TextSize = 13,
+	AutomaticSize = Enum.AutomaticSize.X,
+	Size = UDim2.fromOffset(0, 18),
+	LayoutOrder = 1,
+	Parent = U.titleRow,
 })
 Label({
 	Text = "Players · Residents · Guards · Police · & More ESP",
 	TextSize = 10,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	Position = UDim2.fromOffset(32, 24),
 	Size = UDim2.new(1, -96, 0, 14),
-	Parent = header,
+	Parent = U.header,
 })
 Label({
 	Text = "San Diego Roleplay & Criminal Simulator Support",
 	TextSize = 10,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	Position = UDim2.fromOffset(32, 34),
 	Size = UDim2.new(1, -96, 0, 14),
-	Parent = header,
+	Parent = U.header,
 })
 
 local function headerButton(text, xOffset)
 	return New("TextButton", {
 		Position = UDim2.new(1, xOffset, 0, 14),
 		Size = UDim2.fromOffset(26, 24),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = text,
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 14,
-		TextColor3 = Theme.Muted,
-		Parent = header,
+		TextColor3 = E.Theme.Muted,
+		Parent = U.header,
 	}, {Corner(7)})
 end
 
-local minBtn = headerButton("–", -62)
-local closeBtn = headerButton("×", -32)
-closeBtn.MouseEnter:Connect(function() play(closeBtn, TI_FAST, {BackgroundColor3 = Theme.Bad, TextColor3 = Theme.White}) end)
-closeBtn.MouseLeave:Connect(function() play(closeBtn, TI_FAST, {BackgroundColor3 = Theme.Input, TextColor3 = Theme.Muted}) end)
-minBtn.MouseEnter:Connect(function() play(minBtn, TI_FAST, {BackgroundColor3 = Theme.Stroke, TextColor3 = Theme.Text}) end)
-minBtn.MouseLeave:Connect(function() play(minBtn, TI_FAST, {BackgroundColor3 = Theme.Input, TextColor3 = Theme.Muted}) end)
+U.statusPill = Label({
+	Text = "0 tracked",
+	Font = E.FONT_BOLD,
+	TextSize = 10,
+	TextColor3 = E.Theme.Accent,
+	AutomaticSize = Enum.AutomaticSize.X,
+	Size = UDim2.fromOffset(0, 18),
+	LayoutOrder = 2,
+	Parent = U.titleRow,
+})
+
+U.minBtn = headerButton("–", -62)
+U.closeBtn = headerButton("×", -32)
+U.closeBtn.MouseEnter:Connect(function() play(U.closeBtn, E.TI_FAST, {BackgroundColor3 = E.Theme.Bad, TextColor3 = E.Theme.White}) end)
+U.closeBtn.MouseLeave:Connect(function() play(U.closeBtn, E.TI_FAST, {BackgroundColor3 = E.Theme.Input, TextColor3 = E.Theme.Muted}) end)
+U.minBtn.MouseEnter:Connect(function() play(U.minBtn, E.TI_FAST, {BackgroundColor3 = E.Theme.Stroke, TextColor3 = E.Theme.Text}) end)
+U.minBtn.MouseLeave:Connect(function() play(U.minBtn, E.TI_FAST, {BackgroundColor3 = E.Theme.Input, TextColor3 = E.Theme.Muted}) end)
 
 New("Frame", {
-	Position = UDim2.new(0, 0, 0, HEADER_H - 1),
+	Position = UDim2.new(0, 0, 0, E.HEADER_H - 1),
 	Size = UDim2.new(1, 0, 0, 1),
-	BackgroundColor3 = Theme.Divider,
+	BackgroundColor3 = E.Theme.Divider,
 	BorderSizePixel = 0,
-	Parent = main,
+	Parent = U.main,
 })
 
-local content = New("Frame", {
-	Position = UDim2.fromOffset(0, HEADER_H),
-	Size = UDim2.new(1, 0, 1, -HEADER_H),
+U.content = New("Frame", {
+	Position = UDim2.fromOffset(0, E.HEADER_H),
+	Size = UDim2.new(1, 0, 1, -E.HEADER_H),
 	BackgroundTransparency = 1,
-	Parent = main,
+	Parent = U.main,
 })
 
-local tabBar = New("Frame", {
+U.tabBar = New("Frame", {
 	Size = UDim2.new(1, -20, 0, 32),
 	Position = UDim2.fromOffset(10, 10),
-	BackgroundColor3 = Theme.Card,
+	BackgroundColor3 = E.Theme.Card,
 	BorderSizePixel = 0,
-	Parent = content,
+	Parent = U.content,
 }, {Corner(10)})
 
-local tabButtons = {}
-local tabNames = {"ESP", "Criminal Simulator", "SDRP", "Settings"}
-for i, name in ipairs(tabNames) do
-	tabButtons[i] = New("TextButton", {
-		Size = UDim2.new(1 / #tabNames, -4, 1, -4),
-		Position = UDim2.new((i - 1) / #tabNames, 2, 0, 2),
-		BackgroundColor3 = Theme.Accent,
+U.tabButtons = {}
+U.tabNames = {"ESP", "Criminal Simulator", "SDRP", "Settings"}
+for i, name in ipairs(U.tabNames) do
+	U.tabButtons[i] = New("TextButton", {
+		Size = UDim2.new(1 / #U.tabNames, -4, 1, -4),
+		Position = UDim2.new((i - 1) / #U.tabNames, 2, 0, 2),
+		BackgroundColor3 = E.Theme.Accent,
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = name,
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextScaled = true,
 		TextWrapped = true,
-		TextColor3 = Theme.Muted,
-		Parent = tabBar,
+		TextColor3 = E.Theme.Muted,
+		Parent = U.tabBar,
 	}, {Corner(8), New("UITextSizeConstraint", {MaxTextSize = 11, MinTextSize = 7})})
 end
 
-local pagesHolder = New("Frame", {
+U.pagesHolder = New("Frame", {
 	Position = UDim2.fromOffset(0, 52),
 	Size = UDim2.new(1, 0, 1, -52),
 	BackgroundTransparency = 1,
-	Parent = content,
+	Parent = U.content,
 })
 
 local function makePage()
@@ -1987,135 +2068,151 @@ local function makePage()
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = Theme.Accent,
+		ScrollBarImageColor3 = E.Theme.Accent,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		Visible = false,
-		Parent = pagesHolder,
+		Parent = U.pagesHolder,
 	}, {
 		New("UIListLayout", {Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder}),
 		Pad(10, 4, 10, 10),
 		New("Frame", {Size = UDim2.new(1, 0, 0, 12), BackgroundTransparency = 1, LayoutOrder = 1000000}),
 	})
-	scrollers[#scrollers + 1] = sf
+	E.scrollers[#E.scrollers + 1] = sf
 	return sf
 end
 
-local pageESP = makePage()
-local pageNPC = makePage()
-local pageSdrp = makePage()
-local pageSettings = makePage()
-local pages = {pageESP, pageNPC, pageSdrp, pageSettings}
+U.pageESP = makePage()
+U.pageNPC = makePage()
+U.pageSdrp = makePage()
+U.pageSettings = makePage()
+U.pages = {U.pageESP, U.pageNPC, U.pageSdrp, U.pageSettings}
 
 local function setTab(index)
-	for i, page in ipairs(pages) do page.Visible = (i == index) end
-	for i, b in ipairs(tabButtons) do
+	for i, page in ipairs(U.pages) do page.Visible = (i == index) end
+	for i, b in ipairs(U.tabButtons) do
 		local active = i == index
-		play(b, TI_FAST, {
+		play(b, E.TI_FAST, {
 			BackgroundTransparency = active and 0 or 1,
-			TextColor3 = active and Theme.White or Theme.Muted,
+			TextColor3 = active and E.Theme.White or E.Theme.Muted,
 		})
 	end
 end
 
-for i, b in ipairs(tabButtons) do
+for i, b in ipairs(U.tabButtons) do
 	b.MouseButton1Click:Connect(function() setTab(i) end)
 end
 
 
-local highlightCard = makeCard(pageESP, "Highlights", "Master switches for every highlight.")
-addRender(makeToggle(highlightCard, "Enable highlights",
-	function() return Global.Enabled end,
+U.highlightCard = makeCard(U.pageESP, "Highlights", "Master switches for every highlight.")
+addRender(makeToggle(U.highlightCard, "Enable highlights",
+	function() return E.Global.Enabled end,
 	function(v) setGlobal("Enabled", v) end))
-addRender(makeToggle(highlightCard, "Always on top (through walls)",
-	function() return Global.AlwaysOnTop end,
+addRender(makeToggle(U.highlightCard, "Always on top (through walls)",
+	function() return E.Global.AlwaysOnTop end,
 	function(v) setGlobal("AlwaysOnTop", v) end))
-addRender(makeToggle(highlightCard, "Fill",
-	function() return Global.FillEnabled ~= false end,
+addRender(makeToggle(U.highlightCard, "Fill",
+	function() return E.Global.FillEnabled ~= false end,
 	function(v) setGlobal("FillEnabled", v) end))
-addRender(makeToggle(highlightCard, "Outline",
-	function() return Global.OutlineEnabled end,
+addRender(makeToggle(U.highlightCard, "Outline",
+	function() return E.Global.OutlineEnabled end,
 	function(v) setGlobal("OutlineEnabled", v) end))
-addRender(makeToggle(highlightCard, "Name ESP (all features)",
-	function() return Global.NameEsp end,
+addRender(makeToggle(U.highlightCard, "Name ESP (all features)",
+	function() return E.Global.NameEsp end,
 	function(v) setGlobal("NameEsp", v) end))
-addRender(makeToggle(highlightCard, "Show distance",
-	function() return Global.NameDistance end,
+addRender(makeToggle(U.highlightCard, "Show distance",
+	function() return E.Global.NameDistance end,
 	function(v) setGlobal("NameDistance", v) end))
-addRender(makeToggle(highlightCard, "Show role / team in name",
-	function() return Global.NameRole end,
+addRender(makeToggle(U.highlightCard, "Smart color (by name)",
+	function() return E.Global.SmartColor == true end,
+	function(v) setGlobal("SmartColor", v) end))
+addRender(makeToggle(U.highlightCard, "Ignore friends (all features)",
+	function() return E.Global.IgnoreFriends == true end,
+	function(v) setGlobal("IgnoreFriends", v) E.PlayersDirty = true E.CustomDirty = true end))
+addRender(makeColorRow(U.highlightCard, "Friend color (all features)",
+	function()
+		local fv = E.Global.FriendColor or {80, 255, 120}
+		return Color3.fromRGB(fv[1], fv[2], fv[3])
+	end,
+	function(c) setGlobal("FriendColor", colorToArr(c)) end))
+addRender(makeToggle(U.highlightCard, "Show role / team in name",
+	function() return E.Global.NameRole end,
 	function(v) setGlobal("NameRole", v) end))
 
 
-local rangeCard = makeCard(pageESP, "Range", "Highlights beyond this distance are hidden. 0 means unlimited.")
-addRender(makeSlider(rangeCard, "Max distance", 0, 5000, 0,
-	function() return Global.MaxDistance end,
+U.rangeCard = makeCard(U.pageESP, "Range", "Highlights beyond this distance are hidden. 0 means unlimited.")
+addRender(makeSlider(U.rangeCard, "Max distance", 0, 5000, 0,
+	function() return E.Global.MaxDistance end,
 	function(v) setGlobal("MaxDistance", v) end))
 
-local searchCard = makeCard(pageESP, "Search", "Type a name, group or team and tap suggestions. Add as many filters as you want.")
-local filterBox = New("TextBox", {
+U.searchCard = makeCard(U.pageESP, "Search", "Type a name, group or team and tap suggestions. Add as many filters as you want.")
+U.filterBox = New("TextBox", {
 	Size = UDim2.new(1, 0, 0, 30),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	ClearTextOnFocus = false,
 	PlaceholderText = "e.g. cash, gold, painting",
-	PlaceholderColor3 = Theme.Muted,
+	PlaceholderColor3 = E.Theme.Muted,
 	Text = "",
-	Font = FONT_MED,
+	Font = E.FONT_MED,
 	TextSize = 12,
-	TextColor3 = Theme.Text,
+	TextColor3 = E.Theme.Text,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	LayoutOrder = nextOrder(searchCard),
-	Parent = searchCard,
+	LayoutOrder = nextOrder(U.searchCard),
+	Parent = U.searchCard,
 }, {Corner(8), Pad(10, 0, 10, 0)})
-local suggestHolder = New("Frame", {
+U.suggestHolder = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
 	Visible = false,
-	LayoutOrder = nextOrder(searchCard),
-	Parent = searchCard,
+	LayoutOrder = nextOrder(U.searchCard),
+	Parent = U.searchCard,
 }, {New("UIListLayout", {Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder})})
-local chipHolder = New("Frame", {
+U.chipHolder = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
-	LayoutOrder = nextOrder(searchCard),
-	Parent = searchCard,
+	LayoutOrder = nextOrder(U.searchCard),
+	Parent = U.searchCard,
 }, {New("UIGridLayout", {CellSize = UDim2.fromOffset(120, 22), CellPadding = UDim2.fromOffset(4, 4), SortOrder = Enum.SortOrder.LayoutOrder})})
-local clearBtn = New("TextButton", {
+U.clearBtn = New("TextButton", {
 	Size = UDim2.new(1, 0, 0, 26),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
 	Text = "Clear all filters",
-	Font = FONT_BOLD,
+	Font = E.FONT_BOLD,
 	TextSize = 11,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	Visible = false,
-	LayoutOrder = nextOrder(searchCard),
-	Parent = searchCard,
+	LayoutOrder = nextOrder(U.searchCard),
+	Parent = U.searchCard,
 }, {Corner(7)})
+
+
 
 local function trimLower(s)
 	return string.lower((string.gsub(s, "^%s*(.-)%s*$", "%1")))
 end
 
-local SEARCH_MODE = CreatorProfile and CreatorProfile.Tabs and CreatorProfile.Tabs[1] or nil
-local SDRP_ONLY = {K9Dogs = true, Vehicles = true, Wanted = true}
+U.SEARCH_MODE = E.CreatorProfile and E.CreatorProfile.Tabs and E.CreatorProfile.Tabs[1] or nil
 local function groupAllowed(id)
-	if SEARCH_MODE ~= "SDRP" and (TeamSet[id] or SDRP_ONLY[id]) then return false end
-	if SEARCH_MODE == "Criminal Simulator" then
-		return LIVING_LOOKUP[id] == true or id == "Safes" or id == "Loot" or id == "Smoke" or id == "Cameras" or id == "Cars" or id == "Buildings" or id == "Vehicles"
+	if string.sub(id, 1, 5) == "Auto:" or id == "Custom" then return false end
+	if U.SEARCH_MODE == "Criminal Simulator" then
+		return E.LIVING_LOOKUP[id] == true or table.find(OBJECT_IDS, id) ~= nil
+	end
+	if U.SEARCH_MODE == "SDRP" then
+		return E.TeamSet[id] == true or id == "Vehicles" or id == "K9Dogs"
 	end
 	return true
 end
 
-local catalogCache = nil
+U.catalogCache = nil
 local function suggestionCatalog()
-	if catalogCache and not catalogDirty then return catalogCache end
+	if U.catalogCache and not E.catalogDirty then return U.catalogCache end
 	local list, seen = {}, {}
 	local function add(text, group, kind)
 		local lower = string.lower(text)
@@ -2123,23 +2220,27 @@ local function suggestionCatalog()
 		seen[lower] = true
 		list[#list + 1] = {Text = text, Lower = lower, Group = group, Kind = kind}
 	end
-	for _, id in ipairs(ALL_GROUP_IDS) do
-		if GroupLabel[id] and groupAllowed(id) then add(GroupLabel[id], id, "group") end
+	for _, id in ipairs(E.ALL_GROUP_IDS) do
+		if E.GroupLabel[id] and groupAllowed(id) and (E.GroupCounts[id] or 0) > 0 then add(E.GroupLabel[id], id, "group") end
 	end
-	for _, meta in pairs(KeyMeta) do
+	for _, meta in pairs(E.KeyMeta) do
 		if groupAllowed(meta.Group) then add(meta.Name, meta.Group, "name") end
 	end
 	table.sort(list, function(a, b) return a.Lower < b.Lower end)
-	catalogCache = list
-	catalogDirty = false
+	U.catalogCache = list
+	E.catalogDirty = false
 	return list
 end
 
+local function updateVisibility()
+	U.searchCard.Visible = #suggestionCatalog() > 0
+end
+
 local function clearSuggestions()
-	for _, c in ipairs(suggestHolder:GetChildren()) do
+	for _, c in ipairs(U.suggestHolder:GetChildren()) do
 		if c:IsA("TextButton") then c:Destroy() end
 	end
-	suggestHolder.Visible = false
+	U.suggestHolder.Visible = false
 end
 
 local function setFilters(list)
@@ -2150,7 +2251,7 @@ end
 local function addFilter(text)
 	local t = trimLower(text)
 	if t == "" then return end
-	local list = Global.Filters or {}
+	local list = E.Global.Filters or {}
 	local n = {}
 	for i, v in ipairs(list) do
 		if v == t then return end
@@ -2162,36 +2263,36 @@ end
 
 local function removeFilter(text)
 	local n = {}
-	for _, v in ipairs(Global.Filters or {}) do
+	for _, v in ipairs(E.Global.Filters or {}) do
 		if v ~= text then n[#n + 1] = v end
 	end
 	setFilters(n)
 end
 
 local function renderChips()
-	for _, c in ipairs(chipHolder:GetChildren()) do
+	for _, c in ipairs(U.chipHolder:GetChildren()) do
 		if c:IsA("TextButton") then c:Destroy() end
 	end
-	local list = Global.Filters or {}
+	local list = E.Global.Filters or {}
 	for i, f in ipairs(list) do
 		local chip = New("TextButton", {
-			BackgroundColor3 = Theme.Accent,
+			BackgroundColor3 = E.Theme.Accent,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = f .. "  ×",
-			Font = FONT_BOLD,
+			Font = E.FONT_BOLD,
 			TextSize = 10,
-			TextColor3 = Theme.White,
+			TextColor3 = E.Theme.White,
 			LayoutOrder = i,
-			Parent = chipHolder,
+			Parent = U.chipHolder,
 		}, {Corner(7)})
 		chip.MouseButton1Click:Connect(function() removeFilter(f) end)
 	end
-	clearBtn.Visible = #list > 0
+	U.clearBtn.Visible = #list > 0
 end
 addRender(renderChips)
 
-clearBtn.MouseButton1Click:Connect(function() setFilters({}) end)
+U.clearBtn.MouseButton1Click:Connect(function() setFilters({}) end)
 
 local function setPicked(list)
 	setGlobal("Picked", list)
@@ -2199,18 +2300,17 @@ local function setPicked(list)
 end
 
 local function addPicked(key)
-	for _, v in ipairs(Global.Picked or {}) do
+	for _, v in ipairs(E.Global.Picked or {}) do
 		if v == key then return end
 	end
-	local n = {}
-	for i, v in ipairs(Global.Picked or {}) do n[i] = v end
-	n[#n + 1] = key
+		local n = {key}
+	for _, v in ipairs(E.Global.Picked or {}) do n[#n + 1] = v end
 	setPicked(n)
 end
 
 local function removePicked(key)
 	local n = {}
-	for _, v in ipairs(Global.Picked or {}) do
+	for _, v in ipairs(E.Global.Picked or {}) do
 		if v ~= key then n[#n + 1] = v end
 	end
 	setPicked(n)
@@ -2218,30 +2318,29 @@ end
 
 local function setCustom(list)
 	setGlobal("Custom", list)
-	CustomDirty = true
+	E.CustomDirty = true
 	refreshAll()
 end
 
 local function addCustom(q)
-	for _, v in ipairs(Global.Custom or {}) do
+	for _, v in ipairs(E.Global.Custom or {}) do
 		if v == q then return end
 	end
-	local n = {}
-	for i, v in ipairs(Global.Custom or {}) do n[i] = v end
-	n[#n + 1] = q
+		local n = {q}
+	for _, v in ipairs(E.Global.Custom or {}) do n[#n + 1] = v end
 	setCustom(n)
 end
 
 local function removeCustom(q)
 	local n = {}
-	for _, v in ipairs(Global.Custom or {}) do
+	for _, v in ipairs(E.Global.Custom or {}) do
 		if v ~= q then n[#n + 1] = v end
 	end
 	setCustom(n)
 end
 
 local function pickSuggestion(e)
-	filterBox.Text = ""
+	U.filterBox.Text = ""
 	if e.Kind == "name" then
 		addPicked(e.Group .. "/" .. e.Text)
 	else
@@ -2266,27 +2365,27 @@ local function showSuggestions(q)
 	local n = math.min(#matches, 8)
 	for i = 1, n do
 		local e = matches[i]
-		local shownText = e.Kind == "group" and (e.Text .. "  (group)") or (e.Text .. "  ·  " .. (GroupLabel[e.Group] or ""))
+		local shownText = e.Kind == "group" and (e.Text .. "  (group)") or (e.Text .. "  ·  " .. (E.GroupLabel[e.Group] or ""))
 		local b = New("TextButton", {
 			Size = UDim2.new(1, 0, 0, 24),
-			BackgroundColor3 = Theme.Input,
+			BackgroundColor3 = E.Theme.Input,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = shownText,
-			Font = FONT_MED,
+			Font = E.FONT_MED,
 			TextSize = 11,
-			TextColor3 = Theme.Text,
+			TextColor3 = E.Theme.Text,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			LayoutOrder = i,
-			Parent = suggestHolder,
+			Parent = U.suggestHolder,
 		}, {Corner(6), Pad(8, 0, 8, 0)})
 		b.MouseButton1Click:Connect(function() pickSuggestion(e) end)
 	end
-	suggestHolder.Visible = n > 0
+	U.suggestHolder.Visible = n > 0
 end
 
-filterBox:GetPropertyChangedSignal("Text"):Connect(function()
-	local q = trimLower(filterBox.Text)
+U.filterBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = trimLower(U.filterBox.Text)
 	if q == "" then
 		clearSuggestions()
 		return
@@ -2294,73 +2393,74 @@ filterBox:GetPropertyChangedSignal("Text"):Connect(function()
 	showSuggestions(q)
 end)
 
-filterBox.FocusLost:Connect(function(enterPressed)
-	if enterPressed and trimLower(filterBox.Text) ~= "" then
-		addFilter(filterBox.Text)
-		filterBox.Text = ""
+U.filterBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed and trimLower(U.filterBox.Text) ~= "" then
+		addFilter(U.filterBox.Text)
+		U.filterBox.Text = ""
 	end
 end)
 
-local othersCard = makeCard(pageESP, "Universal Highlighter", "Highlights every player, including anyone not on a listed team.")
-addRender(makeToggle(othersCard, "ESP all",
-	function() return Groups.Others.Enabled end,
+U.othersCard = makeCard(U.pageESP, "Universal Highlighter", "Highlights every player, including anyone not on a listed team.")
+addRender(makeToggle(U.othersCard, "ESP all",
+	function() return E.Groups.Others.Enabled end,
 	function(v) setGroup("Others", "Enabled", v) end))
-addRender(makeToggle(othersCard, "Name ESP",
-	function() return Groups.Others.NameEsp end,
+addRender(makeToggle(U.othersCard, "Name ESP",
+	function() return E.Groups.Others.NameEsp end,
 	function(v) setGroup("Others", "NameEsp", v) end))
-makeDivider(othersCard)
-makeSubtitle(othersCard, "Fill")
-addRender(makeColorRow(othersCard, "Fill color",
-	function() return Groups.Others.FillColor end,
+makeDivider(U.othersCard)
+makeSubtitle(U.othersCard, "Fill")
+addRender(makeColorRow(U.othersCard, "Fill color",
+	function() return E.Groups.Others.FillColor end,
 	function(c) setGroup("Others", "FillColor", quantize(c)) end))
-addRender(makeSlider(othersCard, "Fill transparency", 0, 1, 2,
-	function() return Groups.Others.FillTransparency end,
+addRender(makeSlider(U.othersCard, "Fill transparency", 0, 1, 2,
+	function() return E.Groups.Others.FillTransparency end,
 	function(v) setGroup("Others", "FillTransparency", v) end))
-makeDivider(othersCard)
-makeSubtitle(othersCard, "Outline")
-addRender(makeColorRow(othersCard, "Outline color",
-	function() return Groups.Others.OutlineColor end,
+makeDivider(U.othersCard)
+makeSubtitle(U.othersCard, "Outline")
+addRender(makeColorRow(U.othersCard, "Outline color",
+	function() return E.Groups.Others.OutlineColor end,
 	function(c) setGroup("Others", "OutlineColor", quantize(c)) end))
-addRender(makeSlider(othersCard, "Outline transparency", 0, 1, 2,
-	function() return Groups.Others.OutlineTransparency end,
+addRender(makeSlider(U.othersCard, "Outline transparency", 0, 1, 2,
+	function() return E.Groups.Others.OutlineTransparency end,
 	function(v) setGroup("Others", "OutlineTransparency", v) end))
-makeDivider(othersCard)
-makeButton(othersCard, "Reset to default", function()
-	Groups.Others = copyGroupDefaults("Others")
+makeDivider(U.othersCard)
+makeButton(U.othersCard, "Reset to default", function()
+	E.Groups.Others = copyGroupDefaults("Others")
 	markAll()
 	scheduleSave()
 	refreshAll()
 end)
 
-local autoSel = nil
-local autoCard = makeCard(pageESP, "Auto teams", "Every team in the game is listed here. Tap one to customize it.")
-addRender(makeToggle(autoCard, "Enabled",
-	function() return Global.AutoTeams ~= false end,
+U.autoSel = nil
+U.autoCard = makeCard(U.pageESP, "Auto teams", "Every team in the game is listed here. Tap one to customize it.")
+
+addRender(makeToggle(U.autoCard, "Enabled",
+	function() return E.Global.AutoTeams ~= false end,
 	function(v)
 		setGlobal("AutoTeams", v)
-		PlayersDirty = true
+		E.PlayersDirty = true
 	end))
-local autoListHolder = New("Frame", {
+U.autoListHolder = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
-	LayoutOrder = nextOrder(autoCard),
-	Parent = autoCard,
+	LayoutOrder = nextOrder(U.autoCard),
+	Parent = U.autoCard,
 }, {New("UIGridLayout", {CellSize = UDim2.fromOffset(120, 26), CellPadding = UDim2.fromOffset(4, 4), SortOrder = Enum.SortOrder.LayoutOrder})})
-local autoEditor = New("Frame", {
+U.autoEditor = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
 	Visible = false,
-	LayoutOrder = nextOrder(autoCard),
-	Parent = autoCard,
+	LayoutOrder = nextOrder(U.autoCard),
+	Parent = U.autoCard,
 }, {New("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder})})
-local autoTitle = Label({Text = "", Font = FONT_BOLD, TextSize = 14, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = nextOrder(autoEditor), Parent = autoEditor})
-local autoSig = ""
-local autoBtns = {}
+U.autoTitle = Label({Text = "", Font = E.FONT_BOLD, TextSize = 14, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = nextOrder(U.autoEditor), Parent = U.autoEditor})
+U.autoSig = ""
+U.autoBtns = {}
 
 local function autoG()
-	return autoSel and Groups[autoSel] or nil
+	return U.autoSel and E.Groups[U.autoSel] or nil
 end
 local function autoGet(field)
 	return function()
@@ -2370,106 +2470,119 @@ local function autoGet(field)
 end
 local function autoSet(field)
 	return function(v)
-		if autoSel then setGroup(autoSel, field, v) end
+		if U.autoSel then setGroup(U.autoSel, field, v) end
 	end
 end
 
 local function refreshAutoList()
 	local teams = game:GetService("Teams"):GetTeams()
+	U.autoCard.Visible = #teams > 0
 	local names = {}
 	for _, t in ipairs(teams) do names[#names + 1] = t.Name end
 	local sig = table.concat(names, "|")
-	if sig ~= autoSig then
-		autoSig = sig
-		for _, b in ipairs(autoBtns) do b:Destroy() end
-		autoBtns = {}
+	if sig ~= U.autoSig then
+		U.autoSig = sig
+		for _, b in ipairs(U.autoBtns) do b:Destroy() end
+		U.autoBtns = {}
 		for i, t in ipairs(teams) do
 			local id = ensureAutoGroup(t)
 			local b = New("TextButton", {
-				BackgroundColor3 = Theme.Input,
+				BackgroundColor3 = E.Theme.Input,
 				BorderSizePixel = 0,
 				AutoButtonColor = false,
 				Text = t.Name,
-				Font = FONT_BOLD,
+				Font = E.FONT_BOLD,
 				TextSize = 10,
-				TextColor3 = Theme.Muted,
+				TextColor3 = E.Theme.Muted,
 				LayoutOrder = i,
-				Parent = autoListHolder,
+				Parent = U.autoListHolder,
 			}, {Corner(7)})
 			b.MouseButton1Click:Connect(function()
-				if autoSel == id then autoSel = nil else autoSel = id end
+				if U.autoSel == id then U.autoSel = nil else U.autoSel = id end
 				refreshAll()
 			end)
-			autoBtns[#autoBtns + 1] = b
+			U.autoBtns[#U.autoBtns + 1] = b
 		end
 	end
-	for i, b in ipairs(autoBtns) do
+	for i, b in ipairs(U.autoBtns) do
 		local t = teams[i]
 		local id = t and ("Auto:" .. t.Name)
-		local on = id == autoSel
-		b.BackgroundColor3 = on and Theme.Accent or Theme.Input
-		b.TextColor3 = on and Theme.White or Theme.Muted
+		local on = id == U.autoSel
+		b.BackgroundColor3 = on and E.Theme.Accent or E.Theme.Input
+		b.TextColor3 = on and E.Theme.White or E.Theme.Muted
 	end
-	if autoSel and not Groups[autoSel] then autoSel = nil end
-	autoEditor.Visible = autoSel ~= nil
-	autoTitle.Text = autoSel and ("SELECTED TEAM  ·  " .. (GroupLabel[autoSel] or "")) or ""
+	if U.autoSel and not E.Groups[U.autoSel] then U.autoSel = nil end
+	U.autoEditor.Visible = U.autoSel ~= nil
+	U.autoTitle.Text = U.autoSel and ("SELECTED TEAM  ·  " .. (E.GroupLabel[U.autoSel] or "")) or ""
 end
 addRender(refreshAutoList)
 trackUi(game:GetService("Teams").ChildAdded:Connect(function() refreshAll() end))
 trackUi(game:GetService("Teams").ChildRemoved:Connect(function() refreshAll() end))
 
-addRender(makeToggle(autoEditor, "Enabled for this team", autoGet("Enabled"), autoSet("Enabled")))
-addRender(makeToggle(autoEditor, "Name ESP for this team", autoGet("NameEsp"), autoSet("NameEsp")))
-addRender(makeSlider(autoEditor, "Max distance (0 = use global)", 0, 5000, 0, autoGet("MaxDistance"), autoSet("MaxDistance")))
-makeDivider(autoEditor)
-makeSubtitle(autoEditor, "Fill")
-addRender(makeColorRow(autoEditor, "Fill color", autoGet("FillColor"), function(c) if autoSel then setGroup(autoSel, "FillColor", quantize(c)) end end))
-addRender(makeSlider(autoEditor, "Fill transparency", 0, 1, 2, autoGet("FillTransparency"), autoSet("FillTransparency")))
-makeDivider(autoEditor)
-makeSubtitle(autoEditor, "Outline")
-addRender(makeColorRow(autoEditor, "Outline color", autoGet("OutlineColor"), function(c) if autoSel then setGroup(autoSel, "OutlineColor", quantize(c)) end end))
-addRender(makeSlider(autoEditor, "Outline transparency", 0, 1, 2, autoGet("OutlineTransparency"), autoSet("OutlineTransparency")))
-makeDivider(autoEditor)
-makeButton(autoEditor, "Reset this team to default", function()
-	if not autoSel then return end
+addRender(makeToggle(U.autoEditor, "Enabled for this team", autoGet("Enabled"), autoSet("Enabled")))
+addRender(makeToggle(U.autoEditor, "Name ESP for this team", autoGet("NameEsp"), autoSet("NameEsp")))
+addRender(makeSlider(U.autoEditor, "Max distance (0 = use global)", 0, 5000, 0, autoGet("MaxDistance"), autoSet("MaxDistance")))
+makeDivider(U.autoEditor)
+makeSubtitle(U.autoEditor, "Fill")
+addRender(makeColorRow(U.autoEditor, "Fill color", autoGet("FillColor"), function(c) if U.autoSel then setGroup(U.autoSel, "FillColor", quantize(c)) end end))
+addRender(makeSlider(U.autoEditor, "Fill transparency", 0, 1, 2, autoGet("FillTransparency"), autoSet("FillTransparency")))
+makeDivider(U.autoEditor)
+makeSubtitle(U.autoEditor, "Outline")
+addRender(makeColorRow(U.autoEditor, "Outline color", autoGet("OutlineColor"), function(c) if U.autoSel then setGroup(U.autoSel, "OutlineColor", quantize(c)) end end))
+addRender(makeSlider(U.autoEditor, "Outline transparency", 0, 1, 2, autoGet("OutlineTransparency"), autoSet("OutlineTransparency")))
+makeDivider(U.autoEditor)
+makeButton(U.autoEditor, "Reset this team to default", function()
+	if not U.autoSel then return end
 	local g = copyGroupDefaults("Others")
 	g.Enabled = true
-	g.FillColor = AutoGroupColor[autoSel] or g.FillColor
-	Groups[autoSel] = g
+	g.FillColor = E.AutoGroupColor[U.autoSel] or g.FillColor
+	E.Groups[U.autoSel] = g
 	markAll()
 	scheduleSave()
 	refreshAll()
 end)
 
-local itemsCard = makeCard(pageESP, "Selected items", "Names you picked in search and custom paths or names. Customize each one separately.")
-local customBox = New("TextBox", {
+U.itemsCard = makeCard(U.pageESP, "Selected items", "Names you picked in search and custom paths or names. Customize each one separately.")
+U.customBox = New("TextBox", {
 	Size = UDim2.new(1, 0, 0, 30),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	ClearTextOnFocus = false,
 	PlaceholderText = "workspace.Path.To.Item  or  an item name",
-	PlaceholderColor3 = Theme.Muted,
+	PlaceholderColor3 = E.Theme.Muted,
 	Text = "",
-	Font = FONT_MED,
+	Font = E.FONT_MED,
 	TextSize = 12,
-	TextColor3 = Theme.Text,
+	TextColor3 = E.Theme.Text,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	LayoutOrder = nextOrder(itemsCard),
-	Parent = itemsCard,
+	LayoutOrder = nextOrder(U.itemsCard),
+	Parent = U.itemsCard,
 }, {Corner(8), Pad(10, 0, 10, 0)})
-customBox.FocusLost:Connect(function(enterPressed)
-	local q = string.gsub(customBox.Text, "^%s*(.-)%s*$", "%1")
+U.customBox.FocusLost:Connect(function(enterPressed)
+	local q = string.gsub(U.customBox.Text, "^%s*(.-)%s*$", "%1")
 	if enterPressed and q ~= "" then
 		addCustom(q)
-		customBox.Text = ""
+		U.customBox.Text = ""
 	end
 end)
-local itemsHolder = New("Frame", {
+addRender(makeToggle(U.itemsCard, "Ignore self",
+	function() return E.Global.IgnoreSelf == true end,
+	function(v) setGlobal("IgnoreSelf", v) E.CustomDirty = true end))
+addRender(makeToggle(U.itemsCard, "Ignore friends",
+	function() return E.Global.IgnoreFriends == true end,
+	function(v) setGlobal("IgnoreFriends", v) E.CustomDirty = true end))
+addRender(makeColorRow(U.itemsCard, "Friend color",
+	function()
+		local fv = E.Global.FriendColor or {80, 255, 120}
+		return Color3.fromRGB(fv[1], fv[2], fv[3])
+	end,
+	function(c) setGlobal("FriendColor", colorToArr(c)) end))
+U.itemsHolder = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
-	LayoutOrder = nextOrder(itemsCard),
-	Parent = itemsCard,
+	LayoutOrder = nextOrder(U.itemsCard),
+	Parent = U.itemsCard,
 }, {New("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder})})
 
 local function itemGroupOf(key)
@@ -2480,38 +2593,38 @@ local function itemBlock(key, title, onRemove)
 	local block = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.CardHi,
+		BackgroundColor3 = E.Theme.CardHi,
 		BorderSizePixel = 0,
-		LayoutOrder = nextOrder(itemsHolder),
-		Parent = itemsHolder,
+		LayoutOrder = nextOrder(U.itemsHolder),
+		Parent = U.itemsHolder,
 	}, {Corner(10), Pad(10, 8, 10, 10), New("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder})})
 	local head = New("Frame", {Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, LayoutOrder = nextOrder(block), Parent = block})
-	Label({Text = title, Font = FONT_BOLD, TextSize = 12, Size = UDim2.new(1, -30, 1, 0), Parent = head})
+	Label({Text = title, Font = E.FONT_BOLD, TextSize = 12, Size = UDim2.new(1, -30, 1, 0), Parent = head})
 	local x = New("TextButton", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 0),
 		Size = UDim2.fromOffset(24, 24),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "×",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 14,
-		TextColor3 = Theme.Muted,
+		TextColor3 = E.Theme.Muted,
 		Parent = head,
 	}, {Corner(6)})
 	x.MouseButton1Click:Connect(onRemove)
 
 	local function pr(fn)
-		pickedRenders[#pickedRenders + 1] = fn
+		U.pickedRenders[#U.pickedRenders + 1] = fn
 		return fn
 	end
 	local function get(field)
 		return function()
-			local o = Overrides[key]
+			local o = E.Overrides[key]
 			local v = o and o[field]
 			if v == nil then
-				local g = Groups[itemGroupOf(key)]
+				local g = E.Groups[itemGroupOf(key)]
 				v = g and g[field]
 			end
 			return v
@@ -2522,13 +2635,13 @@ local function itemBlock(key, title, onRemove)
 	end
 
 	pr(makeToggle(block, "Enabled",
-		function() local o = Overrides[key] return not (o and o.Enabled == false) end,
+		function() local o = E.Overrides[key] return not (o and o.Enabled == false) end,
 		function(v) setOverride(key, "Enabled", v) end))
 	pr(makeToggle(block, "Name ESP",
 		function()
-			local o = Overrides[key]
+			local o = E.Overrides[key]
 			if o and o.NameEsp ~= nil then return o.NameEsp end
-			local g = Groups[itemGroupOf(key)]
+			local g = E.Groups[itemGroupOf(key)]
 			return g and g.NameEsp == true
 		end,
 		function(v) setOverride(key, "NameEsp", v) end))
@@ -2537,7 +2650,7 @@ local function itemBlock(key, title, onRemove)
 	pr(makeColorRow(block, "Outline color", get("OutlineColor"), function(c) setOverride(key, "OutlineColor", quantize(c)) end))
 	pr(makeSlider(block, "Outline transparency", 0, 1, 2, get("OutlineTransparency"), set("OutlineTransparency")))
 	makeButton(block, "Reset to group default", function()
-		Overrides[key] = nil
+		E.Overrides[key] = nil
 		markKey(key)
 		scheduleSave()
 		refreshAll()
@@ -2545,35 +2658,39 @@ local function itemBlock(key, title, onRemove)
 	return block
 end
 
-local itemSig = nil
+U.itemSig = nil
 local function rebuildItems()
-	local picked = Global.Picked or {}
-	local customs = Global.Custom or {}
-	local sig = table.concat(picked, "|") .. "#" .. table.concat(customs, "|")
-	if sig == itemSig then return end
-	itemSig = sig
-	for i = #pickedRenders, 1, -1 do pickedRenders[i] = nil end
-	for _, c in ipairs(itemsHolder:GetChildren()) do
+	local picked = E.Global.Picked or {}
+	local customs = E.Global.Custom or {}
+		local counts = {}
+	for _, q in ipairs(customs) do counts[#counts + 1] = tostring(E.CustomInfo[q] or "?") end
+	local sig = table.concat(picked, "|") .. "#" .. table.concat(customs, "|") .. "#" .. table.concat(counts, ",")
+	if sig == U.itemSig then return end
+	U.itemSig = sig
+	for i = #U.pickedRenders, 1, -1 do U.pickedRenders[i] = nil end
+	for _, c in ipairs(U.itemsHolder:GetChildren()) do
 		if c:IsA("Frame") then c:Destroy() end
 	end
 	for _, key in ipairs(picked) do
 		local name = string.match(key, "^[^/]*/(.*)$") or key
-		itemBlock(key, name .. "  ·  " .. (GroupLabel[itemGroupOf(key)] or ""), function() removePicked(key) end)
+		itemBlock(key, name .. "  ·  " .. (E.GroupLabel[itemGroupOf(key)] or ""), function() removePicked(key) end)
 	end
 	for _, q in ipairs(customs) do
-		itemBlock("Custom/" .. q, "Custom: " .. q, function() removeCustom(q) end)
+				local n = E.CustomInfo[q]
+		local status = n == nil and "searching" or (n == 0 and "not found" or (tostring(n) .. " found"))
+		itemBlock("Custom/" .. q, "Custom: " .. q .. "  ·  " .. status, function() removeCustom(q) end)
 	end
 end
 addRender(rebuildItems)
 
-local selectedKey = nil
-local selectedGroup = nil
-local npcGroup = GROUP_IDS[1]
-local nameRows = {}
-local editorBody
-local editorResetBtn
-local editorPlaceholder
-local editorTitle
+U.selectedKey = nil
+U.selectedGroup = nil
+U.npcGroup = E.GROUP_IDS[1]
+U.nameRows = {}
+
+
+
+
 
 local function makeSuggestHolder(parent)
 	return New("Frame", {
@@ -2612,11 +2729,11 @@ local function attachSuggest(box, holder, allowedIds, onGroupPick, onNamePick)
 			end
 		end
 		for _, id in ipairs(allowedIds) do
-			if GroupLabel[id] then
-				consider({Text = GroupLabel[id], Lower = string.lower(GroupLabel[id]), Group = id, Kind = "group"})
+			if E.GroupLabel[id] then
+				consider({Text = E.GroupLabel[id], Lower = string.lower(E.GroupLabel[id]), Group = id, Kind = "group"})
 			end
 		end
-		for _, meta in pairs(KeyMeta) do
+		for _, meta in pairs(E.KeyMeta) do
 			if allowed[meta.Group] then
 				consider({Text = meta.Name, Lower = string.lower(meta.Name), Group = meta.Group, Kind = "name"})
 			end
@@ -2629,16 +2746,16 @@ local function attachSuggest(box, holder, allowedIds, onGroupPick, onNamePick)
 		local n = math.min(#matches, 8)
 		for i = 1, n do
 			local e = matches[i]
-			local text = e.Kind == "group" and (e.Text .. "  (group)") or (e.Text .. "  ·  " .. (GroupLabel[e.Group] or ""))
+			local text = e.Kind == "group" and (e.Text .. "  (group)") or (e.Text .. "  ·  " .. (E.GroupLabel[e.Group] or ""))
 			local b = New("TextButton", {
 				Size = UDim2.new(1, 0, 0, 24),
-				BackgroundColor3 = Theme.Input,
+				BackgroundColor3 = E.Theme.Input,
 				BorderSizePixel = 0,
 				AutoButtonColor = false,
 				Text = text,
-				Font = FONT_MED,
+				Font = E.FONT_MED,
 				TextSize = 11,
-				TextColor3 = Theme.Text,
+				TextColor3 = E.Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				LayoutOrder = i,
 				Parent = holder,
@@ -2671,20 +2788,20 @@ local function attachSuggest(box, holder, allowedIds, onGroupPick, onNamePick)
 	end)
 end
 
-local catSeg
-local listCard = makeCard(pageNPC, "Criminal Simulator", "Living and objects, grouped by name with counts.")
+
+U.listCard = makeCard(U.pageNPC, "Criminal Simulator", "Living and objects, grouped by name with counts.")
 local function groupOptions(ids)
 	local opts = {}
-	for _, id in ipairs(ids) do opts[#opts + 1] = {Id = id, Label = GroupLabel[id]} end
+	for _, id in ipairs(ids) do opts[#opts + 1] = {Id = id, Label = E.GroupLabel[id]} end
 	return opts
 end
 
 local livingPick, objectsPick = LIVING_IDS[1], OBJECT_IDS[1]
 local function selectListGroup(id)
-	npcGroup = id
-	selectedKey = nil
-	selectedGroup = nil
-	namesDirty = true
+	U.npcGroup = id
+	U.selectedKey = nil
+	U.selectedGroup = nil
+	E.namesDirty = true
 	refreshAll()
 end
 
@@ -2692,78 +2809,78 @@ local livingSeg, objectsSeg
 local function setCategory(cat)
 	livingSeg.Holder.Visible = cat == "Living"
 	objectsSeg.Holder.Visible = cat == "Objects"
-	npcGroup = cat == "Living" and livingPick or objectsPick
-	selectListGroup(npcGroup)
+	U.npcGroup = cat == "Living" and livingPick or objectsPick
+	selectListGroup(U.npcGroup)
 end
 
-catSeg = makeSegment(listCard, {{Id = "Living", Label = "Living"}, {Id = "Objects", Label = "Objects"}}, "Living", function(cat)
+U.catSeg = makeSegment(U.listCard, {{Id = "Living", Label = "Living"}, {Id = "Objects", Label = "Objects"}}, "Living", function(cat)
 	setCategory(cat)
 end)
-livingSeg = makeSegment(listCard, groupOptions(LIVING_IDS), livingPick, function(id)
+livingSeg = makeSegment(U.listCard, groupOptions(LIVING_IDS), livingPick, function(id)
 	livingPick = id
 	selectListGroup(id)
 end)
-objectsSeg = makeSegment(listCard, groupOptions(OBJECT_IDS), objectsPick, function(id)
+objectsSeg = makeSegment(U.listCard, groupOptions(OBJECT_IDS), objectsPick, function(id)
 	objectsPick = id
 	selectListGroup(id)
 end)
 setCategory("Living")
 
-local searchBox = New("TextBox", {
+U.searchBox = New("TextBox", {
 	Size = UDim2.new(1, 0, 0, 30),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	ClearTextOnFocus = false,
 	PlaceholderText = "Search name...",
-	PlaceholderColor3 = Theme.Muted,
+	PlaceholderColor3 = E.Theme.Muted,
 	Text = "",
-	Font = FONT_MED,
+	Font = E.FONT_MED,
 	TextSize = 12,
-	TextColor3 = Theme.Text,
+	TextColor3 = E.Theme.Text,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	LayoutOrder = nextOrder(listCard),
-	Parent = listCard,
+	LayoutOrder = nextOrder(U.listCard),
+	Parent = U.listCard,
 }, {Corner(8), Pad(10, 0, 10, 0)})
 
-local listFrame = New("ScrollingFrame", {
+U.listFrame = New("ScrollingFrame", {
 	Size = UDim2.new(1, 0, 0, 170),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = Theme.Accent,
+	ScrollBarImageColor3 = E.Theme.Accent,
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	ScrollingDirection = Enum.ScrollingDirection.Y,
 	ElasticBehavior = Enum.ElasticBehavior.Never,
-	LayoutOrder = nextOrder(listCard),
-	Parent = listCard,
+	LayoutOrder = nextOrder(U.listCard),
+	Parent = U.listCard,
 }, {
 	New("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}),
 })
-scrollers[#scrollers + 1] = listFrame
+E.scrollers[#E.scrollers + 1] = U.listFrame
 
-local listVisibleCount = 0
-local emptyLabel = Label({
+U.listVisibleCount = 0
+U.emptyLabel = Label({
 	Text = "No entries found in this group yet.",
 	TextSize = 11,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	Size = UDim2.new(1, 0, 0, 20),
 	Visible = false,
-	LayoutOrder = nextOrder(listCard),
-	Parent = listCard,
+	LayoutOrder = nextOrder(U.listCard),
+	Parent = U.listCard,
 })
 
 local function updateListHeight()
 	local rowH = 28
 	local maxH = 5 * rowH
-	local h = clamp(listVisibleCount * rowH, rowH, maxH)
-	if listVisibleCount == 0 then h = 0 end
-	listFrame.Size = UDim2.new(1, 0, 0, h)
-	emptyLabel.Visible = listVisibleCount == 0
+	local h = clamp(U.listVisibleCount * rowH, rowH, maxH)
+	if U.listVisibleCount == 0 then h = 0 end
+	U.listFrame.Size = UDim2.new(1, 0, 0, h)
+	U.emptyLabel.Visible = U.listVisibleCount == 0
 end
 
-searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	namesDirty = true
+U.searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+	E.namesDirty = true
 end)
 
 do
@@ -2771,48 +2888,48 @@ do
 	for _, id in ipairs(LIVING_IDS) do criminalIds[#criminalIds + 1] = id end
 	for _, id in ipairs(OBJECT_IDS) do criminalIds[#criminalIds + 1] = id end
 	local function criminalSwitch(id)
-		if LIVING_LOOKUP[id] then
+		if E.LIVING_LOOKUP[id] then
 			livingPick = id
 			livingSeg.Set(id)
-			catSeg.Set("Living")
+			U.catSeg.Set("Living")
 			setCategory("Living")
 		else
 			objectsPick = id
 			objectsSeg.Set(id)
-			catSeg.Set("Objects")
+			U.catSeg.Set("Objects")
 			setCategory("Objects")
 		end
 	end
-	attachSuggest(searchBox, makeSuggestHolder(listCard), criminalIds, criminalSwitch, function(e)
+	attachSuggest(U.searchBox, makeSuggestHolder(U.listCard), criminalIds, criminalSwitch, function(e)
 		criminalSwitch(e.Group)
 	end)
 end
 
 local function kindName()
-	local g = selectedGroup or npcGroup
-	return LIVING_LOOKUP[g] and "living" or "object"
+	local g = U.selectedGroup or U.npcGroup
+	return E.LIVING_LOOKUP[g] and "living" or "object"
 end
 
-local editorCard, editorHeader = makeCard(pageNPC, "Selected Object")
-editorTitle = Label({
+local editorCard, editorHeader = makeCard(U.pageNPC, "Selected Object")
+U.editorTitle = Label({
 	Text = "",
-	Font = FONT_BOLD,
+	Font = E.FONT_BOLD,
 	TextSize = 14,
 	Size = UDim2.new(1, 0, 0, 18),
 	LayoutOrder = nextOrder(editorCard),
 	Parent = editorCard,
 })
-editorPlaceholder = Label({
+U.editorPlaceholder = Label({
 	Text = "Select an entry from the list above to customize it.",
 	TextSize = 11,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	TextWrapped = true,
 	TextTruncate = Enum.TextTruncate.None,
 	Size = UDim2.new(1, 0, 0, 30),
 	LayoutOrder = nextOrder(editorCard),
 	Parent = editorCard,
 })
-editorBody = New("Frame", {
+U.editorBody = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
@@ -2824,88 +2941,88 @@ editorBody = New("Frame", {
 })
 
 local function getSelName()
-	if not selectedKey then return false end
-	local o = Overrides[selectedKey]
+	if not U.selectedKey then return false end
+	local o = E.Overrides[U.selectedKey]
 	if o and o.NameEsp ~= nil then return o.NameEsp end
-	return Groups[selectedGroup] and Groups[selectedGroup].NameEsp or false
+	return E.Groups[U.selectedGroup] and E.Groups[U.selectedGroup].NameEsp or false
 end
 
 local function setSelName(v)
-	if selectedKey then setOverride(selectedKey, "NameEsp", v) end
+	if U.selectedKey then setOverride(U.selectedKey, "NameEsp", v) end
 end
 
 local function getSelEnabled()
-	if not selectedKey then return false end
-	local o = Overrides[selectedKey]
+	if not U.selectedKey then return false end
+	local o = E.Overrides[U.selectedKey]
 	return not (o and o.Enabled == false)
 end
 
 local function setSelEnabled(v)
-	if selectedKey then setOverride(selectedKey, "Enabled", v) end
+	if U.selectedKey then setOverride(U.selectedKey, "Enabled", v) end
 end
 
 local function selGet(field)
 	return function()
-		if not selectedKey then return nil end
-		local o = Overrides[selectedKey]
+		if not U.selectedKey then return nil end
+		local o = E.Overrides[U.selectedKey]
 		local v = o and o[field]
-		if v == nil then v = Groups[selectedGroup][field] end
+		if v == nil then v = E.Groups[U.selectedGroup][field] end
 		return v
 	end
 end
 
 local function selSet(field)
 	return function(v)
-		if selectedKey then setOverride(selectedKey, field, v) end
+		if U.selectedKey then setOverride(U.selectedKey, field, v) end
 	end
 end
 
-addRender(makeToggle(editorBody, function() return "Enabled for this " .. kindName() end, getSelEnabled, setSelEnabled))
-addRender(makeToggle(editorBody, function() return "Name ESP for this " .. kindName() end, getSelName, setSelName))
-makeDivider(editorBody)
-makeSubtitle(editorBody, "Fill")
-addRender(makeColorRow(editorBody, "Fill color", selGet("FillColor"), function(c) setOverride(selectedKey, "FillColor", quantize(c)) end))
-addRender(makeSlider(editorBody, "Fill transparency", 0, 1, 2, selGet("FillTransparency"), selSet("FillTransparency")))
-makeDivider(editorBody)
-makeSubtitle(editorBody, "Outline")
-addRender(makeColorRow(editorBody, "Outline color", selGet("OutlineColor"), function(c) setOverride(selectedKey, "OutlineColor", quantize(c)) end))
-addRender(makeSlider(editorBody, "Outline transparency", 0, 1, 2, selGet("OutlineTransparency"), selSet("OutlineTransparency")))
-makeDivider(editorBody)
-editorResetBtn = makeButton(editorBody, "Reset this to group default", function()
-	if not selectedKey then return end
-	Overrides[selectedKey] = nil
-	markKey(selectedKey)
+addRender(makeToggle(U.editorBody, function() return "Enabled for this " .. kindName() end, getSelEnabled, setSelEnabled))
+addRender(makeToggle(U.editorBody, function() return "Name ESP for this " .. kindName() end, getSelName, setSelName))
+makeDivider(U.editorBody)
+makeSubtitle(U.editorBody, "Fill")
+addRender(makeColorRow(U.editorBody, "Fill color", selGet("FillColor"), function(c) setOverride(U.selectedKey, "FillColor", quantize(c)) end))
+addRender(makeSlider(U.editorBody, "Fill transparency", 0, 1, 2, selGet("FillTransparency"), selSet("FillTransparency")))
+makeDivider(U.editorBody)
+makeSubtitle(U.editorBody, "Outline")
+addRender(makeColorRow(U.editorBody, "Outline color", selGet("OutlineColor"), function(c) setOverride(U.selectedKey, "OutlineColor", quantize(c)) end))
+addRender(makeSlider(U.editorBody, "Outline transparency", 0, 1, 2, selGet("OutlineTransparency"), selSet("OutlineTransparency")))
+makeDivider(U.editorBody)
+U.editorResetBtn = makeButton(U.editorBody, "Reset this to group default", function()
+	if not U.selectedKey then return end
+	E.Overrides[U.selectedKey] = nil
+	markKey(U.selectedKey)
 	scheduleSave()
 	refreshAll()
 end)
 
 local function selectName(key)
-	selectedKey = key
-	selectedGroup = key and KeyMeta[key] and KeyMeta[key].Group or nil
+	U.selectedKey = key
+	U.selectedGroup = key and E.KeyMeta[key] and E.KeyMeta[key].Group or nil
 	if editorHeader then
-		local living = LIVING_LOOKUP[selectedGroup or npcGroup] == true
+		local living = E.LIVING_LOOKUP[U.selectedGroup or U.npcGroup] == true
 		editorHeader.Text = living and "SELECTED LIVING" or "SELECTED OBJECT"
 	end
 	local kind = kindName()
-	editorPlaceholder.Text = "Select a " .. kind .. " from the list above to customize it."
-	editorResetBtn.Text = "Reset this " .. kind .. " to group default"
+	U.editorPlaceholder.Text = "Select a " .. kind .. " from the list above to customize it."
+	U.editorResetBtn.Text = "Reset this " .. kind .. " to group default"
 	local has = key ~= nil
-	editorBody.Visible = has
-	editorPlaceholder.Visible = not has
-	editorTitle.Text = has and KeyMeta[key] and KeyMeta[key].Name or ""
+	U.editorBody.Visible = has
+	U.editorPlaceholder.Visible = not has
+	U.editorTitle.Text = has and E.KeyMeta[key] and E.KeyMeta[key].Name or ""
 	refreshAll()
-	namesDirty = true
+	E.namesDirty = true
 end
 
 local function buildNameRow(key)
 	local btn = New("TextButton", {
 		Size = UDim2.new(1, -4, 0, 26),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BackgroundTransparency = 0.4,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
-		Parent = listFrame,
+		Parent = U.listFrame,
 	}, {Corner(8)})
 	local swatch = New("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -2915,7 +3032,7 @@ local function buildNameRow(key)
 		Parent = btn,
 	}, {Corner(3)})
 	local label = Label({
-		Text = KeyMeta[key] and KeyMeta[key].Name or key,
+		Text = E.KeyMeta[key] and E.KeyMeta[key].Name or key,
 		Position = UDim2.fromOffset(28, 0),
 		Size = UDim2.new(1, -110, 1, 0),
 		Parent = btn,
@@ -2924,26 +3041,26 @@ local function buildNameRow(key)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -56, 0.5, 0),
 		Size = UDim2.fromOffset(6, 6),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = E.Theme.Accent,
 		BorderSizePixel = 0,
 		Visible = false,
 		Parent = btn,
 	}, {Corner(3)})
 	local count = Label({
 		Text = "",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = Theme.Muted,
+		TextColor3 = E.Theme.Muted,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -8, 0, 0),
 		Size = UDim2.new(0, 50, 1, 0),
 		Parent = btn,
 	})
-	btn.MouseEnter:Connect(function() play(btn, TI_FAST, {BackgroundTransparency = 0.1}) end)
-	btn.MouseLeave:Connect(function() play(btn, TI_FAST, {BackgroundTransparency = 0.4}) end)
+	btn.MouseEnter:Connect(function() play(btn, E.TI_FAST, {BackgroundTransparency = 0.1}) end)
+	btn.MouseLeave:Connect(function() play(btn, E.TI_FAST, {BackgroundTransparency = 0.4}) end)
 	btn.MouseButton1Click:Connect(function()
-		if selectedKey == key then
+		if U.selectedKey == key then
 			selectName(nil)
 		else
 			selectName(key)
@@ -2954,7 +3071,7 @@ end
 
 local function reconcileList()
 	local ranges = {}
-	for _, d in pairs(Targets) do
+	for _, d in pairs(E.Targets) do
 		if d.Group == "Loot" and d.Price then
 			local r = ranges[d.Key]
 			if not r then
@@ -2966,30 +3083,30 @@ local function reconcileList()
 		end
 	end
 	local keys = {}
-	for key in pairs(KeyCount) do
-		if not TeamSet[KeyMeta[key].Group] and KeyMeta[key].Group ~= "Others" then keys[#keys + 1] = key end
+	for key in pairs(E.KeyCount) do
+		if not E.TeamSet[E.KeyMeta[key].Group] and E.KeyMeta[key].Group ~= "Others" then keys[#keys + 1] = key end
 	end
 	table.sort(keys, function(a, b)
-		return string.lower(KeyMeta[a].Name) < string.lower(KeyMeta[b].Name)
+		return string.lower(E.KeyMeta[a].Name) < string.lower(E.KeyMeta[b].Name)
 	end)
 
-	for key, row in pairs(nameRows) do
-		if not KeyCount[key] then
+	for key, row in pairs(U.nameRows) do
+		if not E.KeyCount[key] then
 			row.Frame:Destroy()
-			nameRows[key] = nil
+			U.nameRows[key] = nil
 		end
 	end
 
-	local query = string.lower(searchBox.Text)
+	local query = string.lower(U.searchBox.Text)
 	for i, key in ipairs(keys) do
-		local meta = KeyMeta[key]
-		local row = nameRows[key]
+		local meta = E.KeyMeta[key]
+		local row = U.nameRows[key]
 		if not row then
 			row = buildNameRow(key)
-			nameRows[key] = row
+			U.nameRows[key] = row
 		end
 		row.Frame.LayoutOrder = i
-		local groupMatch = meta.Group == npcGroup
+		local groupMatch = meta.Group == U.npcGroup
 		local textMatch = query == "" or string.find(string.lower(meta.Name), query, 1, true) ~= nil
 		row.Frame.Visible = groupMatch and textMatch
 		local labelText = meta.Name
@@ -2998,121 +3115,121 @@ local function reconcileList()
 			labelText = labelText .. "  ·  " .. (r[1] == r[2] and formatMoney(r[1]) or (formatMoney(r[1]) .. " – " .. formatMoney(r[2])))
 		end
 		row.Label.Text = labelText
-		row.Count.Text = "x" .. tostring(KeyCount[key])
+		row.Count.Text = "x" .. tostring(E.KeyCount[key])
 		row.Swatch.BackgroundColor3 = resolve(key, meta.Group).FillColor
-		row.Dot.Visible = Overrides[key] ~= nil
-		row.Label.TextColor3 = (key == selectedKey) and Theme.Accent or Theme.Text
+		row.Dot.Visible = E.Overrides[key] ~= nil
+		row.Label.TextColor3 = (key == U.selectedKey) and E.Theme.Accent or E.Theme.Text
 	end
 
 	local shown = 0
 	for _, key in ipairs(keys) do
-		local row = nameRows[key]
+		local row = U.nameRows[key]
 		if row and row.Frame.Visible then shown = shown + 1 end
 	end
-	listVisibleCount = shown
+	U.listVisibleCount = shown
 	updateListHeight()
 
-	if selectedKey and not KeyCount[selectedKey] then
+	if U.selectedKey and not E.KeyCount[U.selectedKey] then
 		selectName(nil)
 	end
 end
 
-local statsCard = makeCard(pageNPC, "Live stats", nil, true)
-local statTotalRow = makeInfoRow(statsCard, "Total highlighted", "0")
-makeDivider(statsCard)
-local statRows = {}
-for _, id in ipairs(STAT_IDS) do
+U.statsCard = makeCard(U.pageNPC, "Live stats", nil, true)
+U.statTotalRow = makeInfoRow(U.statsCard, "Total highlighted", "0")
+makeDivider(U.statsCard)
+U.statRows = {}
+for _, id in ipairs(E.STAT_IDS) do
 	local row = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundTransparency = 1,
-		LayoutOrder = nextOrder(statsCard),
-		Parent = statsCard,
+		LayoutOrder = nextOrder(U.statsCard),
+		Parent = U.statsCard,
 	})
-	local info = makeInfoRow(row, GroupLabel[id], "0")
+	local info = makeInfoRow(row, E.GroupLabel[id], "0")
 	info.Label.Position = UDim2.fromOffset(0, 0)
 	local bar = New("Frame", {
 		Position = UDim2.new(0, 0, 1, -4),
 		Size = UDim2.new(1, 0, 0, 3),
-		BackgroundColor3 = Theme.Off,
+		BackgroundColor3 = E.Theme.Off,
 		BorderSizePixel = 0,
 		Parent = row,
 	}, {Corner(2)})
 	local fill = New("Frame", {
 		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = Groups[id].FillColor,
+		BackgroundColor3 = E.Groups[id].FillColor,
 		BorderSizePixel = 0,
 		Parent = bar,
 	}, {Corner(2)})
-	statRows[id] = {Value = info.Value, Fill = fill}
+	U.statRows[id] = {Value = info.Value, Fill = fill}
 end
 
-local espGroup = GROUP_IDS[1]
-local groupCard = makeCard(pageNPC, "Group defaults", "Applies to every entry in the selected group unless it has its own override.", true)
+U.espGroup = E.GROUP_IDS[1]
+U.groupCard = makeCard(U.pageNPC, "Group defaults", "Applies to every entry in the selected group unless it has its own override.", true)
 local espLiving, espObjects = LIVING_IDS[1], OBJECT_IDS[1]
 local espLivingSeg, espObjectsSeg
 local function setEspCategory(cat)
 	espLivingSeg.Holder.Visible = cat == "Living"
 	espObjectsSeg.Holder.Visible = cat == "Objects"
-	espGroup = cat == "Living" and espLiving or espObjects
+	U.espGroup = cat == "Living" and espLiving or espObjects
 	refreshAll()
 end
-makeSegment(groupCard, {{Id = "Living", Label = "Living"}, {Id = "Objects", Label = "Objects"}}, "Living", setEspCategory)
-espLivingSeg = makeSegment(groupCard, groupOptions(LIVING_IDS), espLiving, function(id)
+makeSegment(U.groupCard, {{Id = "Living", Label = "Living"}, {Id = "Objects", Label = "Objects"}}, "Living", setEspCategory)
+espLivingSeg = makeSegment(U.groupCard, groupOptions(LIVING_IDS), espLiving, function(id)
 	espLiving = id
-	espGroup = id
+	U.espGroup = id
 	refreshAll()
 end)
-espObjectsSeg = makeSegment(groupCard, groupOptions(OBJECT_IDS), espObjects, function(id)
+espObjectsSeg = makeSegment(U.groupCard, groupOptions(OBJECT_IDS), espObjects, function(id)
 	espObjects = id
-	espGroup = id
+	U.espGroup = id
 	refreshAll()
 end)
 setEspCategory("Living")
-statsCard.LayoutOrder = 999999
+U.statsCard.LayoutOrder = 999999
 
 local function gGet(field)
-	return function() return Groups[espGroup][field] end
+	return function() return E.Groups[U.espGroup][field] end
 end
 local function gSet(field)
-	return function(v) setGroup(espGroup, field, v) end
+	return function(v) setGroup(U.espGroup, field, v) end
 end
 
-addRender(makeToggle(groupCard, "Enabled for this group",
-	function() return Groups[espGroup].Enabled end,
-	function(v) setGroup(espGroup, "Enabled", v) end))
-addRender(makeToggle(groupCard, "Name ESP for this group",
-	function() return Groups[espGroup].NameEsp end,
-	function(v) setGroup(espGroup, "NameEsp", v) end))
-addRender(makeSlider(groupCard, "Max distance (0 = use global)", 0, 5000, 0,
-	function() return Groups[espGroup].MaxDistance end,
-	function(v) setGroup(espGroup, "MaxDistance", v) end))
-makeDivider(groupCard)
-makeSubtitle(groupCard, "Fill")
-addRender(makeColorRow(groupCard, "Fill color", gGet("FillColor"), function(c) setGroup(espGroup, "FillColor", quantize(c)) end))
-addRender(makeSlider(groupCard, "Fill transparency", 0, 1, 2, gGet("FillTransparency"), gSet("FillTransparency")))
-makeDivider(groupCard)
-makeSubtitle(groupCard, "Outline")
-addRender(makeColorRow(groupCard, "Outline color", gGet("OutlineColor"), function(c) setGroup(espGroup, "OutlineColor", quantize(c)) end))
-addRender(makeSlider(groupCard, "Outline transparency", 0, 1, 2, gGet("OutlineTransparency"), gSet("OutlineTransparency")))
-makeDivider(groupCard)
-makeButton(groupCard, "Reset this group to default", function()
-	Groups[espGroup] = copyGroupDefaults(espGroup)
+addRender(makeToggle(U.groupCard, "Enabled for this group",
+	function() return E.Groups[U.espGroup].Enabled end,
+	function(v) setGroup(U.espGroup, "Enabled", v) end))
+addRender(makeToggle(U.groupCard, "Name ESP for this group",
+	function() return E.Groups[U.espGroup].NameEsp end,
+	function(v) setGroup(U.espGroup, "NameEsp", v) end))
+addRender(makeSlider(U.groupCard, "Max distance (0 = use global)", 0, 5000, 0,
+	function() return E.Groups[U.espGroup].MaxDistance end,
+	function(v) setGroup(U.espGroup, "MaxDistance", v) end))
+makeDivider(U.groupCard)
+makeSubtitle(U.groupCard, "Fill")
+addRender(makeColorRow(U.groupCard, "Fill color", gGet("FillColor"), function(c) setGroup(U.espGroup, "FillColor", quantize(c)) end))
+addRender(makeSlider(U.groupCard, "Fill transparency", 0, 1, 2, gGet("FillTransparency"), gSet("FillTransparency")))
+makeDivider(U.groupCard)
+makeSubtitle(U.groupCard, "Outline")
+addRender(makeColorRow(U.groupCard, "Outline color", gGet("OutlineColor"), function(c) setGroup(U.espGroup, "OutlineColor", quantize(c)) end))
+addRender(makeSlider(U.groupCard, "Outline transparency", 0, 1, 2, gGet("OutlineTransparency"), gSet("OutlineTransparency")))
+makeDivider(U.groupCard)
+makeButton(U.groupCard, "Reset this group to default", function()
+	E.Groups[U.espGroup] = copyGroupDefaults(U.espGroup)
 	markAll()
 	scheduleSave()
 	refreshAll()
 end)
 
-local sdrpTeam = TEAM_IDS[1]
-local sdrpKey = nil
-local sdrpSelect
+U.sdrpTeam = E.TEAM_IDS[1]
+U.sdrpKey = nil
+
 local sdrpEditorBody, sdrpPlaceholder, sdrpEditorTitle
-local sdrpRows = {}
-local sdrpSearch
+U.sdrpRows = {}
+
 local sdrpListFrame, sdrpEmpty
-local sdrpVisibleCount = 0
-local sdrpStatRows = {}
-local sdrpStatTotal
-local lastSdrpStats = ""
+U.sdrpVisibleCount = 0
+U.sdrpStatRows = {}
+
+U.lastSdrpStats = ""
 
 local function makeMultiGrid(parent, options, isOn, onToggle)
 	local cols = 3
@@ -3127,9 +3244,9 @@ local function makeMultiGrid(parent, options, isOn, onToggle)
 	local function paint()
 		for _, opt in ipairs(options) do
 			local on = isOn(opt.Id)
-			play(buttons[opt.Id], TI_FAST, {
-				BackgroundColor3 = on and Theme.Accent or Theme.Input,
-				TextColor3 = on and Theme.White or Theme.Muted,
+			play(buttons[opt.Id], E.TI_FAST, {
+				BackgroundColor3 = on and E.Theme.Accent or E.Theme.Input,
+				TextColor3 = on and E.Theme.White or E.Theme.Muted,
 			})
 		end
 	end
@@ -3139,13 +3256,13 @@ local function makeMultiGrid(parent, options, isOn, onToggle)
 		local b = New("TextButton", {
 			Size = UDim2.new(1 / cols, -6, 0, 28),
 			Position = UDim2.new(col / cols, 3, 0, row * 34),
-			BackgroundColor3 = Theme.Input,
+			BackgroundColor3 = E.Theme.Input,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = opt.Label,
-			Font = FONT_BOLD,
+			Font = E.FONT_BOLD,
 			TextSize = 10,
-			TextColor3 = Theme.Muted,
+			TextColor3 = E.Theme.Muted,
 			Parent = holder,
 		}, {Corner(7)})
 		buttons[opt.Id] = b
@@ -3172,9 +3289,9 @@ local function makeChoiceGrid(parent, options, initial, onChange)
 	local function paint()
 		for _, opt in ipairs(options) do
 			local on = opt.Id == current
-			play(buttons[opt.Id], TI_FAST, {
-				BackgroundColor3 = on and Theme.Accent or Theme.Input,
-				TextColor3 = on and Theme.White or Theme.Muted,
+			play(buttons[opt.Id], E.TI_FAST, {
+				BackgroundColor3 = on and E.Theme.Accent or E.Theme.Input,
+				TextColor3 = on and E.Theme.White or E.Theme.Muted,
 			})
 		end
 	end
@@ -3184,13 +3301,13 @@ local function makeChoiceGrid(parent, options, initial, onChange)
 		local b = New("TextButton", {
 			Size = UDim2.new(1 / cols, -6, 0, 28),
 			Position = UDim2.new(col / cols, 3, 0, row * 34),
-			BackgroundColor3 = Theme.Input,
+			BackgroundColor3 = E.Theme.Input,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = opt.Label,
-			Font = FONT_BOLD,
+			Font = E.FONT_BOLD,
 			TextSize = 10,
-			TextColor3 = Theme.Muted,
+			TextColor3 = E.Theme.Muted,
 			Parent = holder,
 		}, {Corner(7)})
 		buttons[opt.Id] = b
@@ -3208,138 +3325,138 @@ local function makeChoiceGrid(parent, options, initial, onChange)
 	end
 end
 
-local warnCard = makeCard(pageESP, "Proximity warning", "Shows a message at the top of the screen when a chosen team or entry is close to you.", true)
-addRender(makeToggle(warnCard, "Enable warning",
-	function() return Warn.Enabled end,
+U.warnCard = makeCard(U.pageESP, "Proximity warning", "Shows a message at the top of the screen when a chosen team or entry is close to you.", true)
+addRender(makeToggle(U.warnCard, "Enable warning",
+	function() return E.Warn.Enabled end,
 	function(v) setWarn("Enabled", v) end))
-local WARN_MODE = (CreatorProfile and CreatorProfile.Tabs and CreatorProfile.Tabs[1]) or "Default"
+U.WARN_MODE = (E.CreatorProfile and E.CreatorProfile.Tabs and E.CreatorProfile.Tabs[1]) or "Default"
 local function toggleWarnGroup(id)
-	local set = Warn.Groups
+	local set = E.Warn.Groups
 	if set[id] then set[id] = nil else set[id] = true end
 	scheduleSave()
 end
-local function isWarnGroup(id) return Warn.Groups[id] == true end
+local function isWarnGroup(id) return E.Warn.Groups[id] == true end
 
-makeSubtitle(warnCard, "Watch for (select several)")
-if WARN_MODE == "Criminal Simulator" then
-	makeSubtitle(warnCard, "Living")
-	makeMultiGrid(warnCard, groupOptions(LIVING_IDS), isWarnGroup, toggleWarnGroup)
-	makeSubtitle(warnCard, "Objects")
-	makeMultiGrid(warnCard, groupOptions(OBJECT_IDS), isWarnGroup, toggleWarnGroup)
-elseif WARN_MODE == "SDRP" then
-	local warnLivingOpts = groupOptions(TEAM_IDS)
-	warnLivingOpts[#warnLivingOpts + 1] = {Id = "K9Dogs", Label = GroupLabel.K9Dogs}
-	makeSubtitle(warnCard, "Living")
-	makeMultiGrid(warnCard, warnLivingOpts, isWarnGroup, toggleWarnGroup)
-	makeSubtitle(warnCard, "Objects")
-	makeMultiGrid(warnCard, {{Id = "Vehicles", Label = GroupLabel.Vehicles}}, isWarnGroup, toggleWarnGroup)
+makeSubtitle(U.warnCard, "Watch for (select several)")
+if U.WARN_MODE == "Criminal Simulator" then
+	makeSubtitle(U.warnCard, "Living")
+	makeMultiGrid(U.warnCard, groupOptions(LIVING_IDS), isWarnGroup, toggleWarnGroup)
+	makeSubtitle(U.warnCard, "Objects")
+	makeMultiGrid(U.warnCard, groupOptions(OBJECT_IDS), isWarnGroup, toggleWarnGroup)
+elseif U.WARN_MODE == "SDRP" then
+	local warnLivingOpts = groupOptions(E.TEAM_IDS)
+	warnLivingOpts[#warnLivingOpts + 1] = {Id = "K9Dogs", Label = E.GroupLabel.K9Dogs}
+	makeSubtitle(U.warnCard, "Living")
+	makeMultiGrid(U.warnCard, warnLivingOpts, isWarnGroup, toggleWarnGroup)
+	makeSubtitle(U.warnCard, "Objects")
+	makeMultiGrid(U.warnCard, {{Id = "Vehicles", Label = E.GroupLabel.Vehicles}}, isWarnGroup, toggleWarnGroup)
 else
-	makeSubtitle(warnCard, "Universal")
-	makeMultiGrid(warnCard, {{Id = "Others", Label = "Everyone"}}, isWarnGroup, toggleWarnGroup)
+	makeSubtitle(U.warnCard, "Universal")
+	makeMultiGrid(U.warnCard, {{Id = "Others", Label = "Everyone"}}, isWarnGroup, toggleWarnGroup)
 end
-makeDivider(warnCard)
-makeSubtitle(warnCard, "Show as")
-makeChoiceGrid(warnCard, {
+makeDivider(U.warnCard)
+makeSubtitle(U.warnCard, "Show as")
+makeChoiceGrid(U.warnCard, {
 	{Id = "Role", Label = "Role / Team"},
 	{Id = "Name", Label = "Username"},
 	{Id = "Display", Label = "Display name"},
-}, Warn.Info, function(id) setWarn("Info", id) end)
-addRender(makeSlider(warnCard, "Position X (px)", -500, 1500, 0,
-	function() return Warn.PosX end,
+}, E.Warn.Info, function(id) setWarn("Info", id) end)
+addRender(makeSlider(U.warnCard, "Position X (px)", -500, 1500, 0,
+	function() return E.Warn.PosX end,
 	function(v) setWarn("PosX", v) end))
-addRender(makeSlider(warnCard, "Position Y (px)", -500, 1500, 0,
-	function() return Warn.PosY end,
+addRender(makeSlider(U.warnCard, "Position Y (px)", -500, 1500, 0,
+	function() return E.Warn.PosY end,
 	function(v) setWarn("PosY", v) end))
-makeDivider(warnCard)
-addRender(makeSlider(warnCard, "Radius (m)", 10, 5000, 0,
-	function() return Warn.Radius end,
+makeDivider(U.warnCard)
+addRender(makeSlider(U.warnCard, "Radius (m)", 10, 5000, 0,
+	function() return E.Warn.Radius end,
 	function(v) setWarn("Radius", v) end))
-addRender(makeSlider(warnCard, "Text size", 10, 80, 0,
-	function() return Warn.TextSize end,
+addRender(makeSlider(U.warnCard, "Text size", 10, 80, 0,
+	function() return E.Warn.TextSize end,
 	function(v) setWarn("TextSize", v) end))
-addRender(makeSlider(warnCard, "Transparency", 0, 1, 2,
-	function() return Warn.Transparency end,
+addRender(makeSlider(U.warnCard, "Transparency", 0, 1, 2,
+	function() return E.Warn.Transparency end,
 	function(v) setWarn("Transparency", v) end))
-addRender(makeColorRow(warnCard, "Text color",
-	function() return Warn.Color end,
+addRender(makeColorRow(U.warnCard, "Text color",
+	function() return E.Warn.Color end,
 	function(c) setWarn("Color", quantize(c)) end))
-addRender(makeToggle(warnCard, "Outline",
-	function() return Warn.OutlineEnabled end,
+addRender(makeToggle(U.warnCard, "Outline",
+	function() return E.Warn.OutlineEnabled end,
 	function(v) setWarn("OutlineEnabled", v) end))
-addRender(makeColorRow(warnCard, "Outline color",
-	function() return Warn.OutlineColor end,
+addRender(makeColorRow(U.warnCard, "Outline color",
+	function() return E.Warn.OutlineColor end,
 	function(c) setWarn("OutlineColor", quantize(c)) end))
-makeDivider(warnCard)
-makeSubtitle(warnCard, "Message  ({name}, {radius}, {distance})")
-local warnBox = New("TextBox", {
+makeDivider(U.warnCard)
+makeSubtitle(U.warnCard, "Message  ({name}, {radius}, {distance})")
+U.warnBox = New("TextBox", {
 	Size = UDim2.new(1, 0, 0, 30),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	ClearTextOnFocus = false,
-	Font = FONT_MED,
+	Font = E.FONT_MED,
 	TextSize = 12,
-	TextColor3 = Theme.White,
+	TextColor3 = E.Theme.White,
 	PlaceholderText = "{name} is within {radius}m",
-	PlaceholderColor3 = Theme.Muted,
+	PlaceholderColor3 = E.Theme.Muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = Warn.Template,
-	LayoutOrder = nextOrder(warnCard),
-	Parent = warnCard,
+	Text = E.Warn.Template,
+	LayoutOrder = nextOrder(U.warnCard),
+	Parent = U.warnCard,
 }, {Corner(7), Pad(8, 0, 8, 0)})
-warnBox.FocusLost:Connect(function()
-	local t = warnBox.Text
+U.warnBox.FocusLost:Connect(function()
+	local t = U.warnBox.Text
 	if t == "" then t = "{name} is within {radius}m" end
 	setWarn("Template", t)
-	warnBox.Text = t
+	U.warnBox.Text = t
 end)
 
-local teamCard = makeCard(pageSdrp, "Team")
-local sdrpLivingOpts = groupOptions(TEAM_IDS)
-sdrpLivingOpts[#sdrpLivingOpts + 1] = {Id = "K9Dogs", Label = GroupLabel.K9Dogs}
-local sdrpObjectOpts = {{Id = "Vehicles", Label = GroupLabel.Vehicles}}
+U.teamCard = makeCard(U.pageSdrp, "Team")
+U.sdrpLivingOpts = groupOptions(E.TEAM_IDS)
+U.sdrpLivingOpts[#U.sdrpLivingOpts + 1] = {Id = "K9Dogs", Label = E.GroupLabel.K9Dogs}
+U.sdrpObjectOpts = {{Id = "Vehicles", Label = E.GroupLabel.Vehicles}}
 local setLivingSel, setObjSel
-local updateSdrpTitles
+
 local function onSdrpPick(id)
-	sdrpTeam = id
-	sdrpSelect(nil)
-	namesDirty = true
+	U.sdrpTeam = id
+	U.sdrpSelect(nil)
+	E.namesDirty = true
 	refreshAll()
-	if updateSdrpTitles then updateSdrpTitles() end
+	if U.updateSdrpTitles then U.updateSdrpTitles() end
 end
-makeSubtitle(teamCard, "Living")
-setLivingSel = makeChoiceGrid(teamCard, sdrpLivingOpts, sdrpTeam, function(id)
+makeSubtitle(U.teamCard, "Living")
+setLivingSel = makeChoiceGrid(U.teamCard, U.sdrpLivingOpts, U.sdrpTeam, function(id)
 	setObjSel(nil)
 	onSdrpPick(id)
 end)
-makeSubtitle(teamCard, "Objects")
-setObjSel = makeChoiceGrid(teamCard, sdrpObjectOpts, sdrpTeam, function(id)
+makeSubtitle(U.teamCard, "Objects")
+setObjSel = makeChoiceGrid(U.teamCard, U.sdrpObjectOpts, U.sdrpTeam, function(id)
 	setLivingSel(nil)
 	onSdrpPick(id)
 end)
 
-local sdrpListCard, sdrpListTitle = makeCard(pageSdrp, "Players", "Players with the same name on this team are grouped with a count.")
-sdrpSearch = New("TextBox", {
+local sdrpListCard, sdrpListTitle = makeCard(U.pageSdrp, "Players", "Players with the same name on this team are grouped with a count.")
+U.sdrpSearch = New("TextBox", {
 	Size = UDim2.new(1, 0, 0, 30),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	ClearTextOnFocus = false,
 	PlaceholderText = "Search player...",
-	PlaceholderColor3 = Theme.Muted,
+	PlaceholderColor3 = E.Theme.Muted,
 	Text = "",
-	Font = FONT_MED,
+	Font = E.FONT_MED,
 	TextSize = 12,
-	TextColor3 = Theme.Text,
+	TextColor3 = E.Theme.Text,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	LayoutOrder = nextOrder(sdrpListCard),
 	Parent = sdrpListCard,
 }, {Corner(8), Pad(10, 0, 10, 0)})
-sdrpSearch:GetPropertyChangedSignal("Text"):Connect(function()
-	namesDirty = true
+U.sdrpSearch:GetPropertyChangedSignal("Text"):Connect(function()
+	E.namesDirty = true
 end)
 
 do
 	local sdrpIds = {}
-	for _, id in ipairs(TEAM_IDS) do sdrpIds[#sdrpIds + 1] = id end
+	for _, id in ipairs(E.TEAM_IDS) do sdrpIds[#sdrpIds + 1] = id end
 	sdrpIds[#sdrpIds + 1] = "K9Dogs"
 	sdrpIds[#sdrpIds + 1] = "Vehicles"
 	local function sdrpSwitch(id)
@@ -3352,7 +3469,7 @@ do
 		end
 		onSdrpPick(id)
 	end
-	attachSuggest(sdrpSearch, makeSuggestHolder(sdrpListCard), sdrpIds, sdrpSwitch, function(e)
+	attachSuggest(U.sdrpSearch, makeSuggestHolder(sdrpListCard), sdrpIds, sdrpSwitch, function(e)
 		sdrpSwitch(e.Group)
 	end)
 end
@@ -3361,7 +3478,7 @@ sdrpListFrame = New("ScrollingFrame", {
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 3,
-	ScrollBarImageColor3 = Theme.Accent,
+	ScrollBarImageColor3 = E.Theme.Accent,
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -3371,21 +3488,21 @@ sdrpListFrame = New("ScrollingFrame", {
 }, {
 	New("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}),
 })
-scrollers[#scrollers + 1] = sdrpListFrame
+E.scrollers[#E.scrollers + 1] = sdrpListFrame
 sdrpEmpty = Label({
 	Text = "Nothing in this group right now.",
 	TextSize = 11,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	Size = UDim2.new(1, 0, 0, 20),
 	Visible = false,
 	LayoutOrder = nextOrder(sdrpListCard),
 	Parent = sdrpListCard,
 })
 
-local sdrpEditorCard, sdrpEditorCardTitle = makeCard(pageSdrp, "Selected player")
+local sdrpEditorCard, sdrpEditorCardTitle = makeCard(U.pageSdrp, "Selected player")
 sdrpEditorTitle = Label({
 	Text = "",
-	Font = FONT_BOLD,
+	Font = E.FONT_BOLD,
 	TextSize = 14,
 	Size = UDim2.new(1, 0, 0, 18),
 	LayoutOrder = nextOrder(sdrpEditorCard),
@@ -3394,7 +3511,7 @@ sdrpEditorTitle = Label({
 sdrpPlaceholder = Label({
 	Text = "Select a player from the list above to customize it.",
 	TextSize = 11,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	TextWrapped = true,
 	TextTruncate = Enum.TextTruncate.None,
 	Size = UDim2.new(1, 0, 0, 30),
@@ -3413,153 +3530,153 @@ sdrpEditorBody = New("Frame", {
 })
 
 local function sdrpGroupOf()
-	local m = sdrpKey and KeyMeta[sdrpKey]
-	return m and m.Group or sdrpTeam
+	local m = U.sdrpKey and E.KeyMeta[U.sdrpKey]
+	return m and m.Group or U.sdrpTeam
 end
 
 local function sdrpGet(field)
 	return function()
-		if not sdrpKey then return nil end
-		local o = Overrides[sdrpKey]
+		if not U.sdrpKey then return nil end
+		local o = E.Overrides[U.sdrpKey]
 		local v = o and o[field]
-		if v == nil then v = Groups[sdrpGroupOf()][field] end
+		if v == nil then v = E.Groups[sdrpGroupOf()][field] end
 		return v
 	end
 end
 
 local function sdrpSet(field)
 	return function(v)
-		if sdrpKey then setOverride(sdrpKey, field, v) end
+		if U.sdrpKey then setOverride(U.sdrpKey, field, v) end
 	end
 end
 
 local function sdrpGetEnabled()
-	if not sdrpKey then return false end
-	local o = Overrides[sdrpKey]
+	if not U.sdrpKey then return false end
+	local o = E.Overrides[U.sdrpKey]
 	return not (o and o.Enabled == false)
 end
 
 local function sdrpGetName()
-	if not sdrpKey then return false end
-	local o = Overrides[sdrpKey]
+	if not U.sdrpKey then return false end
+	local o = E.Overrides[U.sdrpKey]
 	if o and o.NameEsp ~= nil then return o.NameEsp end
-	return Groups[sdrpGroupOf()].NameEsp == true
+	return E.Groups[sdrpGroupOf()].NameEsp == true
 end
 
 addRender(makeToggle(sdrpEditorBody, "Enabled for this player", sdrpGetEnabled, function(v)
-	if sdrpKey then setOverride(sdrpKey, "Enabled", v) end
+	if U.sdrpKey then setOverride(U.sdrpKey, "Enabled", v) end
 end))
 addRender(makeToggle(sdrpEditorBody, "Name ESP for this player", sdrpGetName, function(v)
-	if sdrpKey then setOverride(sdrpKey, "NameEsp", v) end
+	if U.sdrpKey then setOverride(U.sdrpKey, "NameEsp", v) end
 end))
 makeDivider(sdrpEditorBody)
 makeSubtitle(sdrpEditorBody, "Fill")
 addRender(makeColorRow(sdrpEditorBody, "Fill color", sdrpGet("FillColor"), function(c)
-	if sdrpKey then setOverride(sdrpKey, "FillColor", quantize(c)) end
+	if U.sdrpKey then setOverride(U.sdrpKey, "FillColor", quantize(c)) end
 end))
 addRender(makeSlider(sdrpEditorBody, "Fill transparency", 0, 1, 2, sdrpGet("FillTransparency"), sdrpSet("FillTransparency")))
 makeDivider(sdrpEditorBody)
 makeSubtitle(sdrpEditorBody, "Outline")
 addRender(makeColorRow(sdrpEditorBody, "Outline color", sdrpGet("OutlineColor"), function(c)
-	if sdrpKey then setOverride(sdrpKey, "OutlineColor", quantize(c)) end
+	if U.sdrpKey then setOverride(U.sdrpKey, "OutlineColor", quantize(c)) end
 end))
 addRender(makeSlider(sdrpEditorBody, "Outline transparency", 0, 1, 2, sdrpGet("OutlineTransparency"), sdrpSet("OutlineTransparency")))
 makeDivider(sdrpEditorBody)
 makeButton(sdrpEditorBody, "Reset this player to team default", function()
-	if not sdrpKey then return end
-	Overrides[sdrpKey] = nil
-	markKey(sdrpKey)
+	if not U.sdrpKey then return end
+	E.Overrides[U.sdrpKey] = nil
+	markKey(U.sdrpKey)
 	scheduleSave()
 	refreshAll()
 end)
 
-sdrpSelect = function(key)
-	sdrpKey = key
+U.sdrpSelect = function(key)
+	U.sdrpKey = key
 	local has = key ~= nil
 	sdrpEditorBody.Visible = has
 	sdrpPlaceholder.Visible = not has
-	sdrpEditorTitle.Text = (has and KeyMeta[key]) and KeyMeta[key].Name or ""
+	sdrpEditorTitle.Text = (has and E.KeyMeta[key]) and E.KeyMeta[key].Name or ""
 	refreshAll()
-	namesDirty = true
+	E.namesDirty = true
 end
 
-updateSdrpTitles = function()
-	local isObj = sdrpTeam == "Vehicles"
+U.updateSdrpTitles = function()
+	local isObj = U.sdrpTeam == "Vehicles"
 	sdrpListTitle.Text = isObj and "OBJECTS" or "PLAYERS"
 	sdrpEditorCardTitle.Text = isObj and "SELECTED OBJECT" or "SELECTED PLAYER"
 end
-updateSdrpTitles()
+U.updateSdrpTitles()
 
-local teamDefCard = makeCard(pageSdrp, "Team defaults", "The default look for everyone on the selected team. Player overrides win.")
+U.teamDefCard = makeCard(U.pageSdrp, "Team defaults", "The default look for everyone on the selected team. Player overrides win.")
 local function tGet(field)
-	return function() return Groups[sdrpTeam][field] end
+	return function() return E.Groups[U.sdrpTeam][field] end
 end
 local function tSet(field)
-	return function(v) setGroup(sdrpTeam, field, v) end
+	return function(v) setGroup(U.sdrpTeam, field, v) end
 end
-addRender(makeToggle(teamDefCard, "Enabled for this team",
-	function() return Groups[sdrpTeam].Enabled end,
-	function(v) setGroup(sdrpTeam, "Enabled", v) end))
-addRender(makeToggle(teamDefCard, "Name ESP for this team",
-	function() return Groups[sdrpTeam].NameEsp end,
-	function(v) setGroup(sdrpTeam, "NameEsp", v) end))
-addRender(makeSlider(teamDefCard, "Max distance (0 = use global)", 0, 5000, 0,
-	function() return Groups[sdrpTeam].MaxDistance end,
-	function(v) setGroup(sdrpTeam, "MaxDistance", v) end))
-makeDivider(teamDefCard)
-makeSubtitle(teamDefCard, "Fill")
-addRender(makeColorRow(teamDefCard, "Fill color", tGet("FillColor"), function(c) setGroup(sdrpTeam, "FillColor", quantize(c)) end))
-addRender(makeSlider(teamDefCard, "Fill transparency", 0, 1, 2, tGet("FillTransparency"), tSet("FillTransparency")))
-makeDivider(teamDefCard)
-makeSubtitle(teamDefCard, "Outline")
-addRender(makeColorRow(teamDefCard, "Outline color", tGet("OutlineColor"), function(c) setGroup(sdrpTeam, "OutlineColor", quantize(c)) end))
-addRender(makeSlider(teamDefCard, "Outline transparency", 0, 1, 2, tGet("OutlineTransparency"), tSet("OutlineTransparency")))
-makeDivider(teamDefCard)
-makeButton(teamDefCard, "Reset this team to default", function()
-	Groups[sdrpTeam] = copyGroupDefaults(sdrpTeam)
+addRender(makeToggle(U.teamDefCard, "Enabled for this team",
+	function() return E.Groups[U.sdrpTeam].Enabled end,
+	function(v) setGroup(U.sdrpTeam, "Enabled", v) end))
+addRender(makeToggle(U.teamDefCard, "Name ESP for this team",
+	function() return E.Groups[U.sdrpTeam].NameEsp end,
+	function(v) setGroup(U.sdrpTeam, "NameEsp", v) end))
+addRender(makeSlider(U.teamDefCard, "Max distance (0 = use global)", 0, 5000, 0,
+	function() return E.Groups[U.sdrpTeam].MaxDistance end,
+	function(v) setGroup(U.sdrpTeam, "MaxDistance", v) end))
+makeDivider(U.teamDefCard)
+makeSubtitle(U.teamDefCard, "Fill")
+addRender(makeColorRow(U.teamDefCard, "Fill color", tGet("FillColor"), function(c) setGroup(U.sdrpTeam, "FillColor", quantize(c)) end))
+addRender(makeSlider(U.teamDefCard, "Fill transparency", 0, 1, 2, tGet("FillTransparency"), tSet("FillTransparency")))
+makeDivider(U.teamDefCard)
+makeSubtitle(U.teamDefCard, "Outline")
+addRender(makeColorRow(U.teamDefCard, "Outline color", tGet("OutlineColor"), function(c) setGroup(U.sdrpTeam, "OutlineColor", quantize(c)) end))
+addRender(makeSlider(U.teamDefCard, "Outline transparency", 0, 1, 2, tGet("OutlineTransparency"), tSet("OutlineTransparency")))
+makeDivider(U.teamDefCard)
+makeButton(U.teamDefCard, "Reset this team to default", function()
+	E.Groups[U.sdrpTeam] = copyGroupDefaults(U.sdrpTeam)
 	markAll()
 	scheduleSave()
 	refreshAll()
 end)
 
-local sdrpStatsCard = makeCard(pageSdrp, "Live stats")
-sdrpStatTotal = makeInfoRow(sdrpStatsCard, "Total highlighted", "0").Value
-makeDivider(sdrpStatsCard)
-for _, id in ipairs(TEAM_IDS) do
+U.sdrpStatsCard = makeCard(U.pageSdrp, "Live stats")
+U.sdrpStatTotal = makeInfoRow(U.sdrpStatsCard, "Total highlighted", "0").Value
+makeDivider(U.sdrpStatsCard)
+for _, id in ipairs(E.TEAM_IDS) do
 	local row = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundTransparency = 1,
-		LayoutOrder = nextOrder(sdrpStatsCard),
-		Parent = sdrpStatsCard,
+		LayoutOrder = nextOrder(U.sdrpStatsCard),
+		Parent = U.sdrpStatsCard,
 	})
-	local info = makeInfoRow(row, GroupLabel[id], "0")
+	local info = makeInfoRow(row, E.GroupLabel[id], "0")
 	local bar = New("Frame", {
 		Position = UDim2.new(0, 0, 1, -4),
 		Size = UDim2.new(1, 0, 0, 3),
-		BackgroundColor3 = Theme.Off,
+		BackgroundColor3 = E.Theme.Off,
 		BorderSizePixel = 0,
 		Parent = row,
 	}, {Corner(2)})
 	local fill = New("Frame", {
 		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = Groups[id].FillColor,
+		BackgroundColor3 = E.Groups[id].FillColor,
 		BorderSizePixel = 0,
 		Parent = bar,
 	}, {Corner(2)})
-	sdrpStatRows[id] = {Value = info.Value, Fill = fill}
+	U.sdrpStatRows[id] = {Value = info.Value, Fill = fill}
 end
 
 local function updateSdrpHeight()
-	local h = clamp(sdrpVisibleCount * 28, 28, 5 * 28)
-	if sdrpVisibleCount == 0 then h = 0 end
+	local h = clamp(U.sdrpVisibleCount * 28, 28, 5 * 28)
+	if U.sdrpVisibleCount == 0 then h = 0 end
 	sdrpListFrame.Size = UDim2.new(1, 0, 0, h)
-	sdrpEmpty.Visible = sdrpVisibleCount == 0
+	sdrpEmpty.Visible = U.sdrpVisibleCount == 0
 end
 
 local function buildSdrpRow(key)
 	local btn = New("TextButton", {
 		Size = UDim2.new(1, -4, 0, 26),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BackgroundTransparency = 0.4,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -3574,7 +3691,7 @@ local function buildSdrpRow(key)
 		Parent = btn,
 	}, {Corner(3)})
 	local label = Label({
-		Text = KeyMeta[key] and KeyMeta[key].Name or key,
+		Text = E.KeyMeta[key] and E.KeyMeta[key].Name or key,
 		Position = UDim2.fromOffset(28, 0),
 		Size = UDim2.new(1, -110, 1, 0),
 		Parent = btn,
@@ -3583,29 +3700,29 @@ local function buildSdrpRow(key)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -56, 0.5, 0),
 		Size = UDim2.fromOffset(6, 6),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = E.Theme.Accent,
 		BorderSizePixel = 0,
 		Visible = false,
 		Parent = btn,
 	}, {Corner(3)})
 	local count = Label({
 		Text = "",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = Theme.Muted,
+		TextColor3 = E.Theme.Muted,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -8, 0, 0),
 		Size = UDim2.new(0, 50, 1, 0),
 		Parent = btn,
 	})
-	btn.MouseEnter:Connect(function() play(btn, TI_FAST, {BackgroundTransparency = 0.1}) end)
-	btn.MouseLeave:Connect(function() play(btn, TI_FAST, {BackgroundTransparency = 0.4}) end)
+	btn.MouseEnter:Connect(function() play(btn, E.TI_FAST, {BackgroundTransparency = 0.1}) end)
+	btn.MouseLeave:Connect(function() play(btn, E.TI_FAST, {BackgroundTransparency = 0.4}) end)
 	btn.MouseButton1Click:Connect(function()
-		if sdrpKey == key then
-			sdrpSelect(nil)
+		if U.sdrpKey == key then
+			U.sdrpSelect(nil)
 		else
-			sdrpSelect(key)
+			U.sdrpSelect(key)
 		end
 	end)
 	return {Frame = btn, Label = label, Swatch = swatch, Dot = dot, Count = count}
@@ -3613,71 +3730,71 @@ end
 
 local function reconcileSdrp()
 	local keys = {}
-	for key, meta in pairs(KeyMeta) do
-		if meta.Group == sdrpTeam then keys[#keys + 1] = key end
+	for key, meta in pairs(E.KeyMeta) do
+		if meta.Group == U.sdrpTeam then keys[#keys + 1] = key end
 	end
 	table.sort(keys, function(a, b)
-		return string.lower(KeyMeta[a].Name) < string.lower(KeyMeta[b].Name)
+		return string.lower(E.KeyMeta[a].Name) < string.lower(E.KeyMeta[b].Name)
 	end)
 
-	for key, row in pairs(sdrpRows) do
-		if not KeyCount[key] or KeyMeta[key].Group ~= sdrpTeam then
+	for key, row in pairs(U.sdrpRows) do
+		if not E.KeyCount[key] or E.KeyMeta[key].Group ~= U.sdrpTeam then
 			row.Frame:Destroy()
-			sdrpRows[key] = nil
+			U.sdrpRows[key] = nil
 		end
 	end
 
-	local query = string.lower(sdrpSearch.Text)
+	local query = string.lower(U.sdrpSearch.Text)
 	local shown = 0
 	for i, key in ipairs(keys) do
-		local meta = KeyMeta[key]
-		local row = sdrpRows[key]
+		local meta = E.KeyMeta[key]
+		local row = U.sdrpRows[key]
 		if not row then
 			row = buildSdrpRow(key)
-			sdrpRows[key] = row
+			U.sdrpRows[key] = row
 		end
 		row.Frame.LayoutOrder = i
 		local match = query == "" or string.find(string.lower(meta.Name), query, 1, true) ~= nil
 		row.Frame.Visible = match
 		if match then shown = shown + 1 end
 		row.Label.Text = meta.Name
-		row.Count.Text = "x" .. tostring(KeyCount[key])
-		row.Swatch.BackgroundColor3 = resolve(key, sdrpTeam).FillColor
-		row.Dot.Visible = Overrides[key] ~= nil
-		row.Label.TextColor3 = (key == sdrpKey) and Theme.Accent or Theme.Text
+		row.Count.Text = "x" .. tostring(E.KeyCount[key])
+		row.Swatch.BackgroundColor3 = resolve(key, U.sdrpTeam).FillColor
+		row.Dot.Visible = E.Overrides[key] ~= nil
+		row.Label.TextColor3 = (key == U.sdrpKey) and E.Theme.Accent or E.Theme.Text
 	end
 
-	sdrpVisibleCount = shown
+	U.sdrpVisibleCount = shown
 	updateSdrpHeight()
 
-	if sdrpKey and (not KeyCount[sdrpKey] or KeyMeta[sdrpKey].Group ~= sdrpTeam) then
-		sdrpSelect(nil)
+	if U.sdrpKey and (not E.KeyCount[U.sdrpKey] or E.KeyMeta[U.sdrpKey].Group ~= U.sdrpTeam) then
+		U.sdrpSelect(nil)
 	end
 end
 
 local function updateSdrpStats()
 	local total = 0
 	local parts = {}
-	for _, id in ipairs(TEAM_IDS) do
-		local c = GroupCounts[id] or 0
+	for _, id in ipairs(E.TEAM_IDS) do
+		local c = E.GroupCounts[id] or 0
 		total = total + c
-		parts[#parts + 1] = tostring(c) .. colorToHex(Groups[id].FillColor)
+		parts[#parts + 1] = tostring(c) .. colorToHex(E.Groups[id].FillColor)
 	end
 	local s = table.concat(parts, "|")
-	if s == lastSdrpStats then return end
-	lastSdrpStats = s
-	sdrpStatTotal.Text = tostring(total)
-	for _, id in ipairs(TEAM_IDS) do
-		local c = GroupCounts[id] or 0
-		local row = sdrpStatRows[id]
+	if s == U.lastSdrpStats then return end
+	U.lastSdrpStats = s
+	U.sdrpStatTotal.Text = tostring(total)
+	for _, id in ipairs(E.TEAM_IDS) do
+		local c = E.GroupCounts[id] or 0
+		local row = U.sdrpStatRows[id]
 		row.Value.Text = tostring(c)
-		row.Fill.BackgroundColor3 = Groups[id].FillColor
+		row.Fill.BackgroundColor3 = E.Groups[id].FillColor
 		row.Fill.Size = UDim2.new(total > 0 and c / total or 0, 0, 1, 0)
 	end
 end
 
-local controlsCard = makeCard(pageSettings, "Controls", "Click the key box, then press a key. Esc cancels, Backspace clears.")
-local capture = nil
+U.controlsCard = makeCard(U.pageSettings, "Controls", "Click the key box, then press a key. Esc cancels, Backspace clears.")
+U.capture = nil
 
 local function makeKeybind(parent, text, getKey, setKey)
 	local listening = false
@@ -3692,17 +3809,17 @@ local function makeKeybind(parent, text, getKey, setKey)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
 		Size = UDim2.fromOffset(116, 24),
-		BackgroundColor3 = Theme.Input,
+		BackgroundColor3 = E.Theme.Input,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
 		Parent = row,
-	}, {Corner(7), Stroke(Theme.Stroke, 1, 0.3)})
+	}, {Corner(7), Stroke(E.Theme.Stroke, 1, 0.3)})
 	local pillText = Label({
 		Text = "",
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = Theme.Accent,
+		TextColor3 = E.Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 1, 0),
 		Parent = pill,
@@ -3710,18 +3827,18 @@ local function makeKeybind(parent, text, getKey, setKey)
 	local function render()
 		if listening then
 			pillText.Text = "Press a key..."
-			pillText.TextColor3 = Theme.Muted
+			pillText.TextColor3 = E.Theme.Muted
 		else
 			local k = getKey()
 			pillText.Text = k and k.Name or "None"
-			pillText.TextColor3 = k and Theme.Accent or Theme.Muted
+			pillText.TextColor3 = k and E.Theme.Accent or E.Theme.Muted
 		end
 	end
 	addRender(render)
 	pill.MouseButton1Click:Connect(function()
 		listening = true
 		render()
-		capture = function(input)
+		U.capture = function(input)
 			listening = false
 			if input.KeyCode == Enum.KeyCode.Backspace then
 				setKey(nil)
@@ -3734,329 +3851,330 @@ local function makeKeybind(parent, text, getKey, setKey)
 	render()
 end
 
-makeKeybind(controlsCard, "Toggle window key",
-	function() return Global.ToggleKey end,
+makeKeybind(U.controlsCard, "Toggle window key",
+	function() return E.Global.ToggleKey end,
 	function(k)
-		Global.ToggleKey = k
+		E.Global.ToggleKey = k
 		scheduleSave()
 	end)
 
-local configCard = makeCard(pageSettings, "Config", "Settings are saved automatically when you change them.")
-makeButton(configCard, "Save config now", function()
-	saveDirty = false
+U.configCard = makeCard(U.pageSettings, "Config", "Settings are saved automatically when you change them.")
+makeButton(U.configCard, "Save config now", function()
+	E.saveDirty = false
 	saveNow()
 end)
-local resetArmed = false
-local resetToken = 0
-local resetBtn
-resetBtn = makeButton(configCard, "Reset everything", function()
-	if not resetArmed then
-		resetArmed = true
-		resetToken = resetToken + 1
-		local token = resetToken
-		resetBtn.Text = "Click again to confirm"
+U.resetArmed = false
+U.resetToken = 0
+
+U.resetBtn = makeButton(U.configCard, "Reset everything", function()
+	if not U.resetArmed then
+		U.resetArmed = true
+		U.resetToken = U.resetToken + 1
+		local token = U.resetToken
+		U.resetBtn.Text = "Click again to confirm"
 		task.delay(2, function()
-			if token == resetToken and resetArmed then
-				resetArmed = false
-				resetBtn.Text = "Reset everything"
+			if token == U.resetToken and U.resetArmed then
+				U.resetArmed = false
+				U.resetBtn.Text = "Reset everything"
 			end
 		end)
 		return
 	end
-	resetArmed = false
-	resetToken = resetToken + 1
-	resetBtn.Text = "Reset everything"
-	for k, v in pairs(DEFAULT_GLOBAL) do Global[k] = v end
-	Global.Filters = {}
-	Global.Picked = {}
-	Global.Custom = {}
-	for _, id in ipairs(ALL_GROUP_IDS) do Groups[id] = copyGroupDefaults(id) end
-	Overrides = {}
+	U.resetArmed = false
+	U.resetToken = U.resetToken + 1
+	U.resetBtn.Text = "Reset everything"
+	for k, v in pairs(E.DEFAULT_GLOBAL) do E.Global[k] = v end
+	E.Global.Filters = {}
+	E.Global.Picked = {}
+	E.Global.Custom = {}
+	for _, id in ipairs(E.ALL_GROUP_IDS) do E.Groups[id] = copyGroupDefaults(id) end
+	E.Overrides = {}
 	markAll()
 	scheduleSave()
 	refreshAll()
 end)
 
-local fpsCard = makeCard(pageSettings, "FPS boost", "Makes the game lighter to run. Turning it off restores the original graphics.")
-addRender(makeToggle(fpsCard, "FPS BOOST",
-	function() return FpsOn.Enabled end,
+U.fpsCard = makeCard(U.pageSettings, "FPS boost", "Makes the game lighter to run. Turning it off restores the original graphics.")
+addRender(makeToggle(U.fpsCard, "FPS BOOST",
+	function() return E.FpsOn.Enabled end,
 	function(v)
-		if v then fpsStart() else fpsStop() end
+		if v then E.Fx.start() else E.Fx.stop() end
 		scheduleSave()
 	end))
-makeDivider(fpsCard)
-makeSubtitle(fpsCard, "Options")
-for _, opt in ipairs(FPS_OPTIONS) do
-	addRender(makeToggle(fpsCard, opt.Label,
-		function() return FpsOn.Options[opt.Id] end,
+makeDivider(U.fpsCard)
+makeSubtitle(U.fpsCard, "Options")
+for _, opt in ipairs(E.FPS_OPTIONS) do
+	addRender(makeToggle(U.fpsCard, opt.Label,
+		function() return E.FpsOn.Options[opt.Id] end,
 		function(v)
-			FpsOn.Options[opt.Id] = v
-			if FpsOn.Enabled then fpsRequestRestart() end
+			E.FpsOn.Options[opt.Id] = v
+			if E.FpsOn.Enabled then E.Fx.restart() end
 			scheduleSave()
 		end))
 end
-makeDivider(fpsCard)
-makeButton(fpsCard, "Reset FPS options to default", function()
-	FpsOn.Options = defaultFpsOptions()
-	if FpsOn.Enabled then fpsRequestRestart() end
+makeDivider(U.fpsCard)
+makeButton(U.fpsCard, "Reset FPS options to default", function()
+	E.FpsOn.Options = defaultFpsOptions()
+	if E.FpsOn.Enabled then E.Fx.restart() end
 	scheduleSave()
 	refreshAll()
 end)
 
-local mobileCorner = Corner(12)
-local mobileStroke = Stroke(Theme.White, 1.2, 0.5)
-local mobileBtn = New("TextButton", {
+U.mobileCorner = Corner(12)
+U.mobileStroke = Stroke(E.Theme.White, 1.2, 0.5)
+U.mobileBtn = New("TextButton", {
 	Name = "MobileToggle",
-	Size = UDim2.fromOffset(MobileCfg.Size, MobileCfg.Size),
-	BackgroundColor3 = MobileCfg.Color,
-	BackgroundTransparency = MobileCfg.Transparency,
+	Size = UDim2.fromOffset(E.MobileCfg.Size, E.MobileCfg.Size),
+	BackgroundColor3 = E.MobileCfg.Color,
+	BackgroundTransparency = E.MobileCfg.Transparency,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
-	Text = MobileCfg.Text,
-	Font = FONT_BOLD,
+	Text = E.MobileCfg.Text,
+	Font = E.FONT_BOLD,
 	TextSize = 14,
-	TextColor3 = Theme.White,
+	TextColor3 = E.Theme.White,
 	ZIndex = 50,
-	Parent = Gui,
-}, {mobileCorner, mobileStroke})
+	Parent = E.Gui,
+}, {U.mobileCorner, U.mobileStroke})
 
 local function clampMobile(x, y)
 	local vp = viewportSize()
-	local s = MobileCfg.Size
+	local s = E.MobileCfg.Size
 	return clamp(x, 0, math.max(0, vp.X - s)), clamp(y, 0, math.max(0, vp.Y - s))
 end
 
 local function applyMobileStyle()
-	local s = MobileCfg.Size
-	mobileBtn.Size = UDim2.fromOffset(s, s)
-	mobileBtn.BackgroundColor3 = MobileCfg.Color
-	mobileBtn.BackgroundTransparency = MobileCfg.Transparency
-	mobileBtn.Text = MobileCfg.Text
-	mobileBtn.TextSize = math.floor(s * 0.3)
-	mobileCorner.CornerRadius = UDim.new(0, MobileCfg.CornerPx)
-	mobileStroke.Enabled = MobileCfg.OutlineEnabled
-	mobileStroke.Transparency = MobileCfg.OutlineTransparency
-	mobileStroke.Color = MobileCfg.OutlineColor
-	mobileBtn.Visible = MobileCfg.Enabled
-	if MobileCfg.X == nil or MobileCfg.Y == nil then
+	local s = E.MobileCfg.Size
+	U.mobileBtn.Size = UDim2.fromOffset(s, s)
+	U.mobileBtn.BackgroundColor3 = E.MobileCfg.Color
+	U.mobileBtn.BackgroundTransparency = E.MobileCfg.Transparency
+	U.mobileBtn.Text = E.MobileCfg.Text
+	U.mobileBtn.TextSize = math.floor(s * 0.3)
+	U.mobileCorner.CornerRadius = UDim.new(0, E.MobileCfg.CornerPx)
+	U.mobileStroke.Enabled = E.MobileCfg.OutlineEnabled
+	U.mobileStroke.Transparency = E.MobileCfg.OutlineTransparency
+	U.mobileStroke.Color = E.MobileCfg.OutlineColor
+	U.mobileBtn.Visible = E.MobileCfg.Enabled
+	if E.MobileCfg.X == nil or E.MobileCfg.Y == nil then
 		local vp = viewportSize()
-		MobileCfg.X = vp.X - s - 14
-		MobileCfg.Y = math.floor(vp.Y * 0.4)
+		E.MobileCfg.X = vp.X - s - 14
+		E.MobileCfg.Y = math.floor(vp.Y * 0.4)
 	end
-	local x, y = clampMobile(MobileCfg.X, MobileCfg.Y)
-	MobileCfg.X, MobileCfg.Y = x, y
-	mobileBtn.Position = UDim2.fromOffset(x, y)
+	local x, y = clampMobile(E.MobileCfg.X, E.MobileCfg.Y)
+	E.MobileCfg.X, E.MobileCfg.Y = x, y
+	U.mobileBtn.Position = UDim2.fromOffset(x, y)
 end
 
-mobileBtn.InputBegan:Connect(function(input)
+U.mobileBtn.InputBegan:Connect(function(input)
 	if not isPress(input) then return end
 	local start = input.Position
-	local origin = Vector2.new(mobileBtn.Position.X.Offset, mobileBtn.Position.Y.Offset)
+	local origin = Vector2.new(U.mobileBtn.Position.X.Offset, U.mobileBtn.Position.Y.Offset)
 	local moved = false
 	beginDrag(input, function(pos)
 		local d = pos - start
 		if d.Magnitude > 6 then moved = true end
-		if not moved or MobileCfg.Locked then return end
+		if not moved or E.MobileCfg.Locked then return end
 		local x, y = clampMobile(origin.X + d.X, origin.Y + d.Y)
-		mobileBtn.Position = UDim2.fromOffset(x, y)
-		MobileCfg.X = x
-		MobileCfg.Y = y
+		U.mobileBtn.Position = UDim2.fromOffset(x, y)
+		E.MobileCfg.X = x
+		E.MobileCfg.Y = y
 	end, function()
 		if moved then
 			scheduleSave()
 		else
-			main.Visible = not main.Visible
+			U.main.Visible = not U.main.Visible
 		end
 	end)
 end)
 
-local mobileCard = makeCard(pageSettings, "Mobile button", "A floating button that shows or hides the window. Drag it anywhere.")
-addRender(makeToggle(mobileCard, "Show mobile button",
-	function() return MobileCfg.Enabled end,
+U.mobileCard = makeCard(U.pageSettings, "Mobile button", "A floating button that shows or hides the window. Drag it anywhere.")
+addRender(makeToggle(U.mobileCard, "Show mobile button",
+	function() return E.MobileCfg.Enabled end,
 	function(v)
-		MobileCfg.Enabled = v
+		E.MobileCfg.Enabled = v
 		applyMobileStyle()
 		scheduleSave()
 	end))
-addRender(makeToggle(mobileCard, "Lock position",
-	function() return MobileCfg.Locked == true end,
+addRender(makeToggle(U.mobileCard, "Lock position",
+	function() return E.MobileCfg.Locked == true end,
 	function(v)
-		MobileCfg.Locked = v
+		E.MobileCfg.Locked = v
 		scheduleSave()
 	end))
-makeDivider(mobileCard)
+makeDivider(U.mobileCard)
 
-local textRow = New("Frame", {
+U.textRow = New("Frame", {
 	Size = UDim2.new(1, 0, 0, 30),
 	BackgroundTransparency = 1,
-	LayoutOrder = nextOrder(mobileCard),
-	Parent = mobileCard,
+	LayoutOrder = nextOrder(U.mobileCard),
+	Parent = U.mobileCard,
 })
-Label({Text = "Button text", Size = UDim2.new(0.5, 0, 1, 0), Parent = textRow})
-local textBox = New("TextBox", {
+Label({Text = "Button text", Size = UDim2.new(0.5, 0, 1, 0), Parent = U.textRow})
+U.textBox = New("TextBox", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, 0, 0.5, 0),
 	Size = UDim2.fromOffset(120, 26),
-	BackgroundColor3 = Theme.Input,
+	BackgroundColor3 = E.Theme.Input,
 	BorderSizePixel = 0,
 	ClearTextOnFocus = false,
-	Text = MobileCfg.Text,
+	Text = E.MobileCfg.Text,
 	PlaceholderText = "UI",
-	Font = FONT_BOLD,
+	Font = E.FONT_BOLD,
 	TextSize = 12,
-	TextColor3 = Theme.Text,
-	Parent = textRow,
+	TextColor3 = E.Theme.Text,
+	Parent = U.textRow,
 }, {Corner(7)})
-textBox.FocusLost:Connect(function()
-	local t = string.sub(textBox.Text, 1, 6)
+U.textBox.FocusLost:Connect(function()
+	local t = string.sub(U.textBox.Text, 1, 6)
 	if t == "" then t = "UI" end
-	MobileCfg.Text = t
-	textBox.Text = t
+	E.MobileCfg.Text = t
+	U.textBox.Text = t
 	applyMobileStyle()
 	scheduleSave()
 end)
 
-addRender(makeSlider(mobileCard, "Size", 36, 100, 0,
-	function() return MobileCfg.Size end,
+addRender(makeSlider(U.mobileCard, "Size", 36, 100, 0,
+	function() return E.MobileCfg.Size end,
 	function(v)
-		MobileCfg.Size = v
+		E.MobileCfg.Size = v
 		applyMobileStyle()
 		scheduleSave()
 	end))
-addRender(makeSlider(mobileCard, "Transparency", 0, 0.9, 2,
-	function() return MobileCfg.Transparency end,
+addRender(makeSlider(U.mobileCard, "Transparency", 0, 0.9, 2,
+	function() return E.MobileCfg.Transparency end,
 	function(v)
-		MobileCfg.Transparency = v
+		E.MobileCfg.Transparency = v
 		applyMobileStyle()
 		scheduleSave()
 	end))
-makeDivider(mobileCard)
-addRender(makeColorRow(mobileCard, "Button color",
-	function() return MobileCfg.Color end,
+makeDivider(U.mobileCard)
+addRender(makeColorRow(U.mobileCard, "Button color",
+	function() return E.MobileCfg.Color end,
 	function(c)
-		MobileCfg.Color = quantize(c)
+		E.MobileCfg.Color = quantize(c)
 		applyMobileStyle()
 		scheduleSave()
 	end))
-addRender(makeSlider(mobileCard, "Corner roundness (px)", 0, 50, 0,
-	function() return MobileCfg.CornerPx end,
+addRender(makeSlider(U.mobileCard, "Corner roundness (px)", 0, 50, 0,
+	function() return E.MobileCfg.CornerPx end,
 	function(v)
-		MobileCfg.CornerPx = v
+		E.MobileCfg.CornerPx = v
 		applyMobileStyle()
 		scheduleSave()
 	end))
-makeDivider(mobileCard)
-addRender(makeToggle(mobileCard, "Outline",
-	function() return MobileCfg.OutlineEnabled end,
+makeDivider(U.mobileCard)
+addRender(makeToggle(U.mobileCard, "Outline",
+	function() return E.MobileCfg.OutlineEnabled end,
 	function(v)
-		MobileCfg.OutlineEnabled = v
+		E.MobileCfg.OutlineEnabled = v
 		applyMobileStyle()
 		scheduleSave()
 	end))
-addRender(makeSlider(mobileCard, "Outline transparency", 0, 0.9, 2,
-	function() return MobileCfg.OutlineTransparency end,
+addRender(makeSlider(U.mobileCard, "Outline transparency", 0, 0.9, 2,
+	function() return E.MobileCfg.OutlineTransparency end,
 	function(v)
-		MobileCfg.OutlineTransparency = v
+		E.MobileCfg.OutlineTransparency = v
 		applyMobileStyle()
 		scheduleSave()
 	end))
-addRender(makeColorRow(mobileCard, "Outline color",
-	function() return MobileCfg.OutlineColor end,
+addRender(makeColorRow(U.mobileCard, "Outline color",
+	function() return E.MobileCfg.OutlineColor end,
 	function(c)
-		MobileCfg.OutlineColor = quantize(c)
+		E.MobileCfg.OutlineColor = quantize(c)
 		applyMobileStyle()
 		scheduleSave()
 	end))
-makeButton(mobileCard, "Reset button position", function()
-	MobileCfg.X = nil
-	MobileCfg.Y = nil
+makeButton(U.mobileCard, "Reset button position", function()
+	E.MobileCfg.X = nil
+	E.MobileCfg.Y = nil
 	applyMobileStyle()
 	scheduleSave()
 end)
 
-local panelCard = makeCard(pageSettings, "Panel", "Unload removes everything, including the features.")
-makeButton(panelCard, "Unload script", function()
-	api.Unload()
+U.panelCard = makeCard(U.pageSettings, "Panel", "Unload removes everything, including the features.")
+makeButton(U.panelCard, "Unload script", function()
+	E.api.Unload()
 end)
 
-local lastStats = ""
+U.lastStats = ""
 local function updateStats()
-	local parts = {tostring(totalTargets)}
-	for _, id in ipairs(STAT_IDS) do
-		parts[#parts + 1] = tostring(GroupCounts[id] or 0) .. colorToHex(Groups[id].FillColor)
+	local parts = {tostring(E.totalTargets)}
+	for _, id in ipairs(E.STAT_IDS) do
+		parts[#parts + 1] = tostring(E.GroupCounts[id] or 0) .. colorToHex(E.Groups[id].FillColor)
 	end
 	local s = table.concat(parts, "|")
-	if s == lastStats then return end
-	lastStats = s
-	statTotalRow.Value.Text = tostring(totalTargets)
-	for _, id in ipairs(STAT_IDS) do
-		local count = GroupCounts[id] or 0
-		local row = statRows[id]
+	if s == U.lastStats then return end
+	U.lastStats = s
+	U.statTotalRow.Value.Text = tostring(E.totalTargets)
+	U.statusPill.Text = tostring(E.totalTargets) .. " tracked"
+	for _, id in ipairs(E.STAT_IDS) do
+		local count = E.GroupCounts[id] or 0
+		local row = U.statRows[id]
 		row.Value.Text = tostring(count)
-		row.Fill.BackgroundColor3 = Groups[id].FillColor
-		local ratio = totalTargets > 0 and count / totalTargets or 0
+		row.Fill.BackgroundColor3 = E.Groups[id].FillColor
+		local ratio = E.totalTargets > 0 and count / E.totalTargets or 0
 		row.Fill.Size = UDim2.new(ratio, 0, 1, 0)
 	end
 end
 
-local minimized = uiState.Minimized
+U.minimized = E.uiState.Minimized
 
 local function applyWindowSize()
-	if minimized then
-		main.Size = UDim2.fromOffset(uiState.W, HEADER_H)
+	if U.minimized then
+		U.main.Size = UDim2.fromOffset(E.uiState.W, E.HEADER_H)
 	else
-		main.Size = UDim2.fromOffset(uiState.W, uiState.H)
+		U.main.Size = UDim2.fromOffset(E.uiState.W, E.uiState.H)
 	end
-	content.Visible = not minimized
+	U.content.Visible = not U.minimized
 	updateListHeight()
-	minBtn.Text = minimized and "+" or "–"
+	U.minBtn.Text = U.minimized and "+" or "–"
 end
 
-local grip = New("TextButton", {
+U.grip = New("TextButton", {
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -4, 1, -4),
 	Size = UDim2.fromOffset(20, 20),
 	BackgroundTransparency = 1,
 	AutoButtonColor = false,
 	Text = "◢",
-	Font = FONT_BOLD,
+	Font = E.FONT_BOLD,
 	TextSize = 13,
-	TextColor3 = Theme.Muted,
+	TextColor3 = E.Theme.Muted,
 	ZIndex = 20,
-	Parent = main,
+	Parent = U.main,
 })
 
-grip.InputBegan:Connect(function(input)
-	if not isPress(input) or minimized then return end
+U.grip.InputBegan:Connect(function(input)
+	if not isPress(input) or U.minimized then return end
 	local start = input.Position
-	local ow, oh = uiState.W, uiState.H
+	local ow, oh = E.uiState.W, E.uiState.H
 	beginDrag(input, function(pos)
 		local d = pos - start
 		local vp = viewportSize()
-		local ox, oy = main.Position.X.Offset, main.Position.Y.Offset
-		uiState.W = clamp(ow + d.X, MIN_W, math.min(MAX_W, vp.X - ox))
-		uiState.H = clamp(oh + d.Y, MIN_H, math.min(MAX_H, vp.Y - oy))
+		local ox, oy = U.main.Position.X.Offset, U.main.Position.Y.Offset
+		E.uiState.W = clamp(ow + d.X, MIN_W, math.min(MAX_W, vp.X - ox))
+		E.uiState.H = clamp(oh + d.Y, MIN_H, math.min(MAX_H, vp.Y - oy))
 		applyWindowSize()
 		scheduleSave()
 	end)
 end)
 
 local function setMinimized(value)
-	minimized = value
-	uiState.Minimized = value
-	grip.Visible = not value
+	U.minimized = value
+	E.uiState.Minimized = value
+	U.grip.Visible = not value
 	applyWindowSize()
 	scheduleSave()
 end
 
-minBtn.MouseButton1Click:Connect(function()
-	setMinimized(not minimized)
+U.minBtn.MouseButton1Click:Connect(function()
+	setMinimized(not U.minimized)
 end)
 
-header.InputBegan:Connect(function(input)
+U.header.InputBegan:Connect(function(input)
 	if not isPress(input) then return end
 	local start = input.Position
-	local origin = main.Position
+	local origin = U.main.Position
 	local moved = false
 	beginDrag(input, function(pos)
 		local d = pos - start
@@ -4064,142 +4182,141 @@ header.InputBegan:Connect(function(input)
 		if not moved then return end
 		local vp = viewportSize()
 		local nx = clamp(origin.X.Offset + d.X, 0, vp.X - 80)
-		local ny = clamp(origin.Y.Offset + d.Y, 0, vp.Y - HEADER_H)
-		main.Position = UDim2.fromOffset(nx, ny)
-		uiState.X = nx
-		uiState.Y = ny
+		local ny = clamp(origin.Y.Offset + d.Y, 0, vp.Y - E.HEADER_H)
+		U.main.Position = UDim2.fromOffset(nx, ny)
+		E.uiState.X = nx
+		E.uiState.Y = ny
 	end, function()
 		if moved then
 			scheduleSave()
-		elseif minimized then
+		elseif U.minimized then
 			setMinimized(false)
 		end
 	end)
 end)
 
-closeBtn.MouseButton1Click:Connect(function()
-	api.CloseGui()
+U.closeBtn.MouseButton1Click:Connect(function()
+	E.api.CloseGui()
 end)
 
-trackUi(UserInputService.InputBegan:Connect(function(input, processed)
+trackUi(E.UserInputService.InputBegan:Connect(function(input, processed)
 	local t = input.UserInputType
 	local isKeyInput = t == Enum.UserInputType.Keyboard or t == Enum.UserInputType.Gamepad1 or t == Enum.UserInputType.Gamepad2
-	if capture and isKeyInput then
-		local f = capture
-		capture = nil
+	if U.capture and isKeyInput then
+		local f = U.capture
+		U.capture = nil
 		f(input)
 		return
 	end
 	if processed then return end
-	if Global.ToggleKey and input.KeyCode == Global.ToggleKey then
-		main.Visible = not main.Visible
+	if E.Global.ToggleKey and input.KeyCode == E.Global.ToggleKey then
+		U.main.Visible = not U.main.Visible
 	end
 end))
 
 applyWindowSize()
 applyMobileStyle()
-grip.Visible = not minimized
-if FpsOn.Enabled then fpsStart() end
-local shownTabs = {}
-for i, name in ipairs(tabNames) do
+U.grip.Visible = not U.minimized
+if E.FpsOn.Enabled then E.Fx.start() end
+U.shownTabs = {}
+for i, name in ipairs(U.tabNames) do
 	local allowed = name == "ESP" or name == "Settings"
-	if CreatorProfile and not allowed then
-		for _, t in ipairs(CreatorProfile.Tabs) do
+	if E.CreatorProfile and not allowed then
+		for _, t in ipairs(E.CreatorProfile.Tabs) do
 			if t == name then allowed = true end
 		end
 	end
-	if allowed then shownTabs[#shownTabs + 1] = i end
+	if allowed then U.shownTabs[#U.shownTabs + 1] = i end
 end
-for _, b in ipairs(tabButtons) do b.Visible = false end
-for pos, i in ipairs(shownTabs) do
-	local b = tabButtons[i]
+for _, b in ipairs(U.tabButtons) do b.Visible = false end
+for pos, i in ipairs(U.shownTabs) do
+	local b = U.tabButtons[i]
 	b.Visible = true
-	b.Size = UDim2.new(1 / #shownTabs, -4, 1, -4)
-	b.Position = UDim2.new((pos - 1) / #shownTabs, 2, 0, 2)
+	b.Size = UDim2.new(1 / #U.shownTabs, -4, 1, -4)
+	b.Position = UDim2.new((pos - 1) / #U.shownTabs, 2, 0, 2)
 end
-setTab(shownTabs[1])
-for _, f in ipairs(cardApplies) do f() end
+setTab(U.shownTabs[1])
+for _, f in ipairs(U.cardApplies) do f() end
 refreshAll()
 
-return {reconcileList = reconcileList, updateStats = updateStats, reconcileSdrp = reconcileSdrp, updateSdrpStats = updateSdrpStats}
+return {reconcileList = reconcileList, updateStats = updateStats, reconcileSdrp = reconcileSdrp, updateSdrpStats = updateSdrpStats, rebuildItems = rebuildItems, updateVisibility = updateVisibility, isOpen = function() return U.main.Visible end}
 end)()
-local reconcileList = UI.reconcileList
-local updateStats = UI.updateStats
-local reconcileSdrp = UI.reconcileSdrp
-local updateSdrpStats = UI.updateSdrpStats
+local reconcileList = E.UI.reconcileList
+local updateStats = E.UI.updateStats
+local reconcileSdrp = E.UI.reconcileSdrp
+local updateSdrpStats = E.UI.updateSdrpStats
 
 local function closeGui()
-	if not guiAlive then return end
-	guiAlive = false
-	drag = nil
+	if not E.guiAlive then return end
+	E.guiAlive = false
+	E.drag = nil
 	setScrolling(true)
-	for _, c in ipairs(UiConns) do pcall(function() c:Disconnect() end) end
-	UiConns = {}
-	pcall(function() Gui:Destroy() end)
+	for _, c in ipairs(E.UiConns) do pcall(function() c:Disconnect() end) end
+	E.UiConns = {}
+	pcall(function() E.Gui:Destroy() end)
 end
 
-local sdrpUnwatchPlayer
+
 
 local function unload()
-	if unloaded then return end
-	unloaded = true
+	if E.unloaded then return end
+	E.unloaded = true
 	closeGui()
-	fpsStop()
+	E.Fx.stop()
 	local watched = {}
-	for plr in pairs(PlayerConns) do watched[#watched + 1] = plr end
-	for _, plr in ipairs(watched) do sdrpUnwatchPlayer(plr) end
-	for _, c in ipairs(EngineConns) do pcall(function() c:Disconnect() end) end
-	EngineConns = {}
+	for plr in pairs(E.PlayerConns) do watched[#watched + 1] = plr end
+	for _, plr in ipairs(watched) do E.sdrpUnwatchPlayer(plr) end
+	for _, c in ipairs(E.EngineConns) do pcall(function() c:Disconnect() end) end
+	E.EngineConns = {}
 	local folders = {}
-	for folder in pairs(Watched) do folders[#folders + 1] = folder end
+	for folder in pairs(E.Watched) do folders[#folders + 1] = folder end
 	for _, folder in ipairs(folders) do unwatch(folder) end
 	local list = {}
-	for inst in pairs(Targets) do list[#list + 1] = inst end
+	for inst in pairs(E.Targets) do list[#list + 1] = inst end
 	for _, inst in ipairs(list) do removeTarget(inst) end
-	if saveDirty then
-		saveDirty = false
+	for inst in pairs(E.CTargets) do removeTarget(inst, E.CTargets) end
+	if E.saveDirty then
+		E.saveDirty = false
 		saveNow()
 	end
-	if env.HighlighterESP == api then env.HighlighterESP = nil end
+	if E.env.HighlighterESP == E.api then E.env.HighlighterESP = nil end
 end
 
-api.CloseGui = closeGui
-api.Unload = unload
-api.IsDestroyed = function() return unloaded end
-api.SetEnabled = function(v) setGlobal("Enabled", v and true or false) end
-env.HighlighterESP = api
+E.api.CloseGui = closeGui
+E.api.Unload = unload
+E.api.IsDestroyed = function() return E.unloaded end
+E.api.SetEnabled = function(v) setGlobal("Enabled", v and true or false) end
+E.env.HighlighterESP = E.api
 
-local WarnLabel = nil
-local lastWarn = 0
-local WARN_STEP = 0.1
+E.WarnLabel = nil
 
 local function ensureWarnLabel()
-	if WarnLabel then return WarnLabel end
-	WarnLabel = New("TextLabel", {
+	if E.WarnLabel then return E.WarnLabel end
+	E.WarnLabel = New("TextLabel", {
 		Name = "ProximityWarning",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 90),
 		Size = UDim2.fromOffset(900, 160),
 		BackgroundTransparency = 1,
-		Font = FONT_BOLD,
+		Font = E.FONT_BOLD,
 		TextWrapped = true,
 		RichText = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Visible = false,
 		ZIndex = 50,
-		Parent = Gui,
+		Parent = E.Gui,
 	})
-	return WarnLabel
+	return E.WarnLabel
 end
 
 local function warnNameText(data)
-	if Warn.Info == "Role" then return data.Role or data.Name end
-	if Warn.Info == "Name" then return data.Username or data.Name end
+	if E.Warn.Info == "Role" then return data.Role or data.Name end
+	if E.Warn.Info == "Name" then return data.Username or data.Name end
 	return data.Name
 end
 
-local UNIT_FACTORS = {
+E.UNIT_FACTORS = {
 	m = 1, meter = 1, meters = 1,
 	cm = 100,
 	km = 0.001, kilometer = 0.001, kilometers = 0.001,
@@ -4229,20 +4346,20 @@ local function renderWarn(template, name, distMeters)
 	out = string.gsub(out, "{(%a+)}(%s*)(%a*)", function(key, space, unit)
 		local value
 		if key == "radius" then
-			value = Warn.Radius
+			value = E.Warn.Radius
 		elseif key == "distance" then
 			value = distMeters
 		else
 			return nil
 		end
-		local factor = UNIT_FACTORS[string.lower(unit)] or 1
+		local factor = E.UNIT_FACTORS[string.lower(unit)] or 1
 		return fmtNum(value * factor) .. space .. unit
 	end)
 	return out
 end
 
-local MAX_WARN_LINES = 8
-local MAX_NAMES_PER_LINE = 6
+E.MAX_WARN_LINES = 8
+E.MAX_NAMES_PER_LINE = 6
 
 local function xmlEscape(s)
 	local out = string.gsub(s, "&", "&amp;")
@@ -4260,17 +4377,18 @@ end
 
 local function updateWarning()
 	local label = ensureWarnLabel()
-	local char = LocalPlayer.Character
+	local char = E.LocalPlayer.Character
 	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
 	local matches = {}
-	if Warn.Enabled and root and next(Warn.Groups) ~= nil then
+	if E.Warn.Enabled and root and next(E.Warn.Groups) ~= nil then
 		local origin = root.Position
-		for _, data in pairs(Targets) do
+		for _, entry in ipairs(allEntries()) do
+			local data = entry[2]
 			local inst = data.Instance
-			if Warn.Groups[data.Group] and inst.Parent then
+			if E.Warn.Groups[data.Group] and inst.Parent then
 				local pos = posOf(data.Anchor)
-				local d = (pos - origin).Magnitude / Warn.StudsPerMeter
-				if d <= Warn.Radius then
+				local d = (pos - origin).Magnitude / E.Warn.StudsPerMeter
+				if d <= E.Warn.Radius then
 					matches[#matches + 1] = {data = data, d = d}
 				end
 			end
@@ -4287,7 +4405,7 @@ local function updateWarning()
 		local data = m.data
 		local role = data.Role or data.Name
 		local key = data.Group
-		if Warn.Info == "Role" then key = key .. "\0" .. role end
+		if E.Warn.Info == "Role" then key = key .. "\0" .. role end
 		local b = byKey[key]
 		if not b then
 			b = {group = data.Group, role = role, names = {}, count = 0, d = m.d}
@@ -4295,19 +4413,19 @@ local function updateWarning()
 			buckets[#buckets + 1] = b
 		end
 		b.count = b.count + 1
-		if Warn.Info ~= "Role" and #b.names < MAX_NAMES_PER_LINE then
+		if E.Warn.Info ~= "Role" and #b.names < E.MAX_NAMES_PER_LINE then
 			b.names[#b.names + 1] = warnNameText(data)
 		end
 	end
 
 	local lines = {}
-	local shown = math.min(#buckets, MAX_WARN_LINES)
+	local shown = math.min(#buckets, E.MAX_WARN_LINES)
 	for i = 1, shown do
 		local b = buckets[i]
-		local g = Groups[b.group]
-		local color = g and g.FillColor or Warn.Color
+		local g = E.Groups[b.group]
+		local color = g and g.FillColor or E.Warn.Color
 		local text
-		if Warn.Info == "Role" then
+		if E.Warn.Info == "Role" then
 			text = xmlEscape(b.role)
 			if b.count > 1 then text = text .. " " .. b.count .. "x" end
 		else
@@ -4315,7 +4433,7 @@ local function updateWarning()
 			if b.count > #b.names then text = text .. " +" .. (b.count - #b.names) end
 			text = xmlEscape(text)
 		end
-		lines[i] = renderWarn(Warn.Template, colorTag(color, text), b.d)
+		lines[i] = renderWarn(E.Warn.Template, colorTag(color, text), b.d)
 	end
 	if #buckets > shown then
 		lines[#lines + 1] = "+" .. (#buckets - shown) .. " more"
@@ -4323,21 +4441,45 @@ local function updateWarning()
 
 	label.RichText = true
 	label.Text = table.concat(lines, "\n")
-	label.Position = UDim2.new(0.5, Warn.PosX, 0, Warn.PosY)
-	label.TextSize = Warn.TextSize
-	label.TextColor3 = Warn.Color
-	label.TextTransparency = Warn.Transparency
-	label.TextStrokeTransparency = Warn.OutlineEnabled and 0 or 1
-	label.TextStrokeColor3 = Warn.OutlineColor
+	label.Position = UDim2.new(0.5, E.Warn.PosX, 0, E.Warn.PosY)
+	label.TextSize = E.Warn.TextSize
+	label.TextColor3 = E.Warn.Color
+	label.TextTransparency = E.Warn.Transparency
+	label.TextStrokeTransparency = E.Warn.OutlineEnabled and 0 or 1
+	label.TextStrokeColor3 = E.Warn.OutlineColor
 	label.Visible = true
 end
 
 local function teamGroupFor(plr)
-	if Groups.Others.Enabled then return "Others" end
+	if E.Groups.Others.Enabled then return "Others" end
 	local t = plr.Team
-	if not t then return TeamByLower["civilian"] or "Others" end
-	if Global.AutoTeams ~= false then return ensureAutoGroup(t) end
-	return TeamByLower[string.lower(t.Name)] or "Others"
+	if not t then return E.TeamByLower["civilian"] or "Others" end
+	if E.Global.AutoTeams ~= false then return ensureAutoGroup(t) end
+	return E.TeamByLower[string.lower(t.Name)] or "Others"
+end
+
+local FriendCache = {}
+
+local function isFriendPlayer(plr)
+	if not plr or plr == E.LocalPlayer then return false end
+	local v = FriendCache[plr.UserId]
+	if v == nil then
+		local ok, res = pcall(function() return E.LocalPlayer:IsFriendsWith(plr.UserId) end)
+		v = ok and res == true
+		FriendCache[plr.UserId] = v
+	end
+	return v
+end
+
+local function ownCharacter(inst)
+	local ch = E.LocalPlayer.Character
+	return ch ~= nil and (inst == ch or inst:IsDescendantOf(ch))
+end
+
+local function skipCustom(inst)
+	if E.Global.IgnoreSelf and ownCharacter(inst) then return true end
+	if E.Global.IgnoreFriends and isFriendPlayer(E.Players:GetPlayerFromCharacter(inst)) then return true end
+	return false
 end
 
 local function wantedLevelOf(plr)
@@ -4360,42 +4502,51 @@ local function wantedLevelOf(plr)
 end
 
 local function sdrpRefresh(plr)
-	if plr == LocalPlayer then return end
+	if plr == E.LocalPlayer then return end
 	local want = plr.Character
-	local prev = PlayerChar[plr]
+	local prev = E.PlayerChar[plr]
 	if not (want and want:IsA("Model") and want.Parent) then
 		if prev then removeTarget(prev) end
-		PlayerChar[plr] = nil
+		E.PlayerChar[plr] = nil
 		return
 	end
 	local level = wantedLevelOf(plr)
 	local group = level > 0 and "Wanted" or teamGroupFor(plr)
 	if not group then
 		if prev then removeTarget(prev) end
-		PlayerChar[plr] = nil
+		E.PlayerChar[plr] = nil
 		return
 	end
 	local teamName = plr.Team and plr.Team.Name or "Civilian"
 	local role = level > 0 and ("Wanted " .. teamName) or teamName
 	local name = plr.DisplayName ~= "" and plr.DisplayName or plr.Name
-	local data = prev and Targets[prev]
-	if prev == want and data and data.Group == group and data.Role == role and data.Name == name then return end
+	local friend = isFriendPlayer(plr)
+	if E.Global.IgnoreFriends and friend then
+		if prev then removeTarget(prev) end
+		E.PlayerChar[plr] = nil
+		return
+	end
+	local data = prev and E.Targets[prev]
+	if prev == want and data and data.Group == group and data.Role == role and data.Name == name and data.IsFriend == friend then return end
 	if prev then removeTarget(prev) end
-	PlayerChar[plr] = nil
+	E.PlayerChar[plr] = nil
 	addTarget(want, group, name, {Role = role, Username = plr.Name})
-	if Targets[want] then PlayerChar[plr] = want end
+	if E.Targets[want] then
+		E.PlayerChar[plr] = want
+		E.Targets[want].IsFriend = friend
+	end
 end
 
 local function sdrpWatchPlayer(plr)
-	if plr == LocalPlayer or PlayerConns[plr] then return end
+	if plr == E.LocalPlayer or E.PlayerConns[plr] then return end
 	local conns = {}
-	PlayerConns[plr] = conns
+	E.PlayerConns[plr] = conns
 	local function refresh() sdrpRefresh(plr) end
 	conns[#conns + 1] = plr.CharacterAdded:Connect(refresh)
 	conns[#conns + 1] = plr.CharacterRemoving:Connect(function()
-		local prev = PlayerChar[plr]
+		local prev = E.PlayerChar[plr]
 		if prev then removeTarget(prev) end
-		PlayerChar[plr] = nil
+		E.PlayerChar[plr] = nil
 	end)
 	conns[#conns + 1] = plr:GetPropertyChangedSignal("Team"):Connect(refresh)
 	conns[#conns + 1] = plr:GetAttributeChangedSignal("WantedLevel"):Connect(refresh)
@@ -4404,18 +4555,18 @@ local function sdrpWatchPlayer(plr)
 	refresh()
 end
 
-sdrpUnwatchPlayer = function(plr)
-	local conns = PlayerConns[plr]
-	PlayerConns[plr] = nil
+E.sdrpUnwatchPlayer = function(plr)
+	local conns = E.PlayerConns[plr]
+	E.PlayerConns[plr] = nil
 	if conns then
 		for _, c in ipairs(conns) do c:Disconnect() end
 	end
-	local prev = PlayerChar[plr]
+	local prev = E.PlayerChar[plr]
 	if prev then removeTarget(prev) end
-	PlayerChar[plr] = nil
+	E.PlayerChar[plr] = nil
 end
 
-for _, g in ipairs(GROUPS) do
+for _, g in ipairs(E.GROUPS) do
 	local folder = workspace:FindFirstChild(g.Folder)
 	if folder then watchFolder(folder, g.Id) end
 end
@@ -4427,32 +4578,32 @@ end
 
 for _, name in ipairs({"Vehicles", "K9Dogs"}) do
 	local folder = workspace:FindFirstChild(name)
-	if folder then watchFolder(folder, GroupOfFolder[name]) end
+	if folder then watchFolder(folder, E.GroupOfFolder[name]) end
 end
 
 trackEngine(workspace.ChildAdded:Connect(function(child)
-	local id = GroupOfFolder[child.Name]
+	local id = E.GroupOfFolder[child.Name]
 	if id then watchFolder(child, id) end
 end))
 
 trackEngine(workspace.ChildRemoved:Connect(function(child)
-	if GroupOfFolder[child.Name] then removeTree(child) end
+	if E.GroupOfFolder[child.Name] then removeTree(child) end
 end))
 
-for _, plr in ipairs(Players:GetPlayers()) do sdrpWatchPlayer(plr) end
-trackEngine(Players.PlayerAdded:Connect(sdrpWatchPlayer))
-trackEngine(Players.PlayerRemoving:Connect(sdrpUnwatchPlayer))
+for _, plr in ipairs(E.Players:GetPlayers()) do sdrpWatchPlayer(plr) end
+trackEngine(E.Players.PlayerAdded:Connect(sdrpWatchPlayer))
+trackEngine(E.Players.PlayerRemoving:Connect(E.sdrpUnwatchPlayer))
 
 local function recheckAllPlayers()
-	for _, plr in ipairs(Players:GetPlayers()) do sdrpRefresh(plr) end
+	for _, plr in ipairs(E.Players:GetPlayers()) do sdrpRefresh(plr) end
 end
-local TeamsService = game:GetService("Teams")
-trackEngine(TeamsService.ChildAdded:Connect(recheckAllPlayers))
-trackEngine(TeamsService.ChildRemoved:Connect(recheckAllPlayers))
+E.TeamsService = game:GetService("Teams")
+trackEngine(E.TeamsService.ChildAdded:Connect(recheckAllPlayers))
+trackEngine(E.TeamsService.ChildRemoved:Connect(recheckAllPlayers))
 
-local SAFE_GROUP = "Safes"
-local SMOKE_GROUP = "Smoke"
-local SAFE_PATHS = {
+E.SAFE_GROUP = "Safes"
+E.SMOKE_GROUP = "Smoke"
+E.SAFE_PATHS = {
 	"workspace.Lab.Facility.Main.L2.Suite.Safe",
 	"workspace.Bank.Tower.Ground.Safe",
 }
@@ -4465,22 +4616,22 @@ local function getPath(path)
 	return cur
 end
 
-local safeCache = setmetatable({}, {__mode = "k"})
+E.safeCache = setmetatable({}, {__mode = "k"})
 
 local function findSafeIn(house)
-	local c = safeCache[house]
+	local c = E.safeCache[house]
 	if c and c.safe and c.safe.Parent then return c.safe end
 	if c and not c.safe and os.clock() - c.t < 10 then return nil end
 	local interior = house:FindFirstChild("Interior")
 	local safe = interior and interior:FindFirstChild("Safe")
 	if not safe then safe = house:FindFirstChild("Safe", true) end
-	safeCache[house] = {safe = safe, t = os.clock()}
+	E.safeCache[house] = {safe = safe, t = os.clock()}
 	return safe
 end
 
 local function collectSafeSources()
 	local list = {}
-	for _, p in ipairs(SAFE_PATHS) do
+	for _, p in ipairs(E.SAFE_PATHS) do
 		local inst = getPath(p)
 		if inst then list[#list + 1] = inst end
 	end
@@ -4497,21 +4648,45 @@ local function collectSafeSources()
 	return list
 end
 
+local function collectSmokeDetectors()
+	local list = {}
+	local town = workspace:FindFirstChild("Town")
+	local buildings = town and town:FindFirstChild("Buildings")
+	if buildings then
+		local function addFrom(folder)
+			for _, c in ipairs(folder:GetChildren()) do
+				if c:IsA("Folder") then
+					for _, cc in ipairs(c:GetChildren()) do list[#list + 1] = cc end
+				else
+					list[#list + 1] = c
+				end
+			end
+		end
+		local top = buildings:FindFirstChild("SmokeDetectors")
+		if top then addFrom(top) end
+		for _, house in ipairs(buildings:GetChildren()) do
+			local f = house:FindFirstChild("SmokeDetectors")
+			if f then addFrom(f) end
+		end
+	end
+	return list
+end
+
 local function syncSources()
 	local wanted = {}
-	for _, src in ipairs(collectSafeSources()) do wanted[src] = SAFE_GROUP end
+	for _, src in ipairs(collectSafeSources()) do wanted[src] = E.SAFE_GROUP end
 	for _, det in ipairs(collectSmokeDetectors()) do
-		if not wanted[det] then wanted[det] = SMOKE_GROUP end
+		if not wanted[det] then wanted[det] = E.SMOKE_GROUP end
 	end
 	local stale = {}
-	for inst, data in pairs(Targets) do
-		if (data.Group == SAFE_GROUP or data.Group == SMOKE_GROUP) and wanted[inst] ~= data.Group then
+	for inst, data in pairs(E.Targets) do
+		if (data.Group == E.SAFE_GROUP or data.Group == E.SMOKE_GROUP) and wanted[inst] ~= data.Group then
 			stale[#stale + 1] = inst
 		end
 	end
 	for _, inst in ipairs(stale) do removeTarget(inst) end
 	for inst, group in pairs(wanted) do
-		if not Targets[inst] then addTarget(inst, group) end
+		if not E.Targets[inst] then addTarget(inst, group) end
 	end
 end
 
@@ -4526,13 +4701,56 @@ local function watchTown()
 	if cameras then watchFolder(cameras, "Cameras") end
 end
 
-local CustomCache = {}
+E.CustomCache = {}
+
+local function parsePath(q)
+	local parts = {}
+	local buf = ""
+	local i = 1
+	while i <= #q do
+		local c = string.sub(q, i, i)
+		if c == "." then
+			if buf ~= "" then parts[#parts + 1] = buf end
+			buf = ""
+			i += 1
+		elseif c == "[" then
+			if buf ~= "" then parts[#parts + 1] = buf end
+			buf = ""
+			local quote = string.sub(q, i + 1, i + 1)
+			if quote == '"' or quote == "'" then
+				local close = string.find(q, quote .. "]", i + 2, true)
+				if not close then return nil end
+				parts[#parts + 1] = string.sub(q, i + 2, close - 1)
+				i = close + 2
+			else
+				local close = string.find(q, "]", i + 1, true)
+				if not close then return nil end
+				parts[#parts + 1] = string.sub(q, i + 1, close - 1)
+				i = close + 1
+			end
+		else
+			buf = buf .. c
+			i += 1
+		end
+	end
+	if buf ~= "" then parts[#parts + 1] = buf end
+	return parts
+end
+
+local function childCI(parent, name)
+	local direct = parent:FindFirstChild(name)
+	if direct then return direct end
+	local lower = string.lower(name)
+	for _, c in ipairs(parent:GetChildren()) do
+		if string.lower(c.Name) == lower then return c end
+	end
+	return nil
+end
 
 local function findCustomInstances(q)
 	local out = {}
-	if string.find(q, ".", 1, true) then
-		local parts = {}
-		for seg in string.gmatch(q, "[^%.]+") do parts[#parts + 1] = seg end
+		local parts = parsePath(q)
+	if parts and #parts > 1 then
 		local first = parts[1]
 		local cur = nil
 		if first == "workspace" then
@@ -4543,11 +4761,25 @@ local function findCustomInstances(q)
 		end
 		if cur and #parts > 1 then
 			for i = 2, #parts do
-				cur = cur:FindFirstChild(parts[i])
+				cur = childCI(cur, parts[i])
 				if not cur then break end
 			end
-			if cur then
-				out[1] = cur
+						if cur then
+								local function collect(node)
+					for _, c in ipairs(node:GetChildren()) do
+						if c:IsA("Folder") then
+							collect(c)
+						else
+							out[#out + 1] = c
+						end
+						if #out >= 500 then return end
+					end
+				end
+				if cur:IsA("Model") or cur:IsA("BasePart") then
+					out[1] = cur
+				else
+					collect(cur)
+				end
 				return out
 			end
 		end
@@ -4566,58 +4798,67 @@ local function findCustomInstances(q)
 end
 
 local function syncCustom(force)
+	if #(E.Global.Custom or {}) == 0 and next(E.CustomCache) == nil then return end
 	local now = os.clock()
-	local queries = Global.Custom or {}
+	local queries = E.Global.Custom or {}
 	local active = {}
 	local wanted = {}
 	for _, q in ipairs(queries) do
 		active[q] = true
-		local c = CustomCache[q]
-		if force or not c or now - c.t > 10 then
+		local c = E.CustomCache[q]
+		if force or not c or now - c.t > 3 then
 			c = {list = findCustomInstances(q), t = now}
-			CustomCache[q] = c
+			E.CustomCache[q] = c
 		end
+				E.CustomInfo[q] = #c.list
 		for _, inst in ipairs(c.list) do
-			if not wanted[inst] then wanted[inst] = q end
+			if not wanted[inst] and not skipCustom(inst) then wanted[inst] = q end
 		end
 	end
-	for q in pairs(CustomCache) do
-		if not active[q] then CustomCache[q] = nil end
+		for q in pairs(E.CustomCache) do
+		if not active[q] then
+			E.CustomCache[q] = nil
+			E.CustomInfo[q] = nil
+		end
 	end
 	local stale = {}
-	for inst, data in pairs(Targets) do
-		if data.Group == "Custom" and wanted[inst] ~= data.Name then stale[#stale + 1] = inst end
+	for inst, data in pairs(E.CTargets) do
+		if wanted[inst] ~= data.Query then stale[#stale + 1] = inst end
 	end
-	for _, inst in ipairs(stale) do removeTarget(inst) end
+	for _, inst in ipairs(stale) do removeTarget(inst, E.CTargets) end
 	for inst, q in pairs(wanted) do
-		if not Targets[inst] then addTarget(inst, "Custom", q) end
+		if not E.CTargets[inst] then addTarget(inst, "Custom", nil, {Label = inst.Name, Query = q}) end
+		local d = E.CTargets[inst]
+		if d then d.IsFriend = isFriendPlayer(E.Players:GetPlayerFromCharacter(inst)) end
 	end
 end
 
-trackEngine(RunService.Heartbeat:Connect(function()
+trackEngine(E.RunService.Heartbeat:Connect(function()
 	local now = os.clock()
-	if now - lastRun < 0.1 then return end
-	lastRun = now
-	if PlayersDirty then
-		PlayersDirty = false
+	if now - E.lastRun < 0.1 then return end
+	E.lastRun = now
+	if E.PlayersDirty then
+		E.PlayersDirty = false
 		pcall(recheckAllPlayers)
 	end
-	if CustomDirty then
-		CustomDirty = false
+		if E.CustomDirty then
+		E.CustomDirty = false
 		pcall(syncCustom, true)
+		pcall(E.UI.rebuildItems)
 	end
 	local okR, errR = pcall(runAll)
 	if not okR then warn("[HLESP] update error: " .. tostring(errR)) end
-	local okW, errW = pcall(updateWarning)
+	local okW, errW = true, nil
+	if E.Warn.Enabled then okW, errW = pcall(updateWarning) end
 	if not okW then warn("[HLESP] warning error: " .. tostring(errW)) end
-	if guiAlive and namesDirty then
-		namesDirty = false
+	if E.guiAlive and E.namesDirty then
+		E.namesDirty = false
 		local okL, errL = pcall(reconcileList)
 		if not okL then warn("[HLESP] list error: " .. tostring(errL)) end
 		local okS, errS = pcall(reconcileSdrp)
 		if not okS then warn("[HLESP] player list error: " .. tostring(errS)) end
 	end
-	if guiAlive then
+		if E.guiAlive and E.UI.isOpen() then
 		local okT, errT = pcall(updateStats)
 		if not okT then warn("[HLESP] stats error: " .. tostring(errT)) end
 		local okP, errP = pcall(updateSdrpStats)
@@ -4626,12 +4867,16 @@ trackEngine(RunService.Heartbeat:Connect(function()
 end))
 
 task.spawn(function()
-	while not unloaded do
+	while not E.unloaded do
 		local okS, errS = pcall(function()
 						rescanWatched()
-			syncCustom(false)
-			syncSources()
-			watchTown()
+						syncCustom(false)
+						E.UI.rebuildItems()
+			E.UI.updateVisibility()
+						if E.IS_CS then
+				syncSources()
+				watchTown()
+			end
 			recheckAllPlayers()
 		end)
 		if not okS then warn("[HLESP] scan error: " .. tostring(errS)) end
