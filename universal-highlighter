@@ -1,5 +1,4 @@
 -- HAS SUPPORT TO SAN DIEGO BORDER & CRIMINAL SIMULATOR. fully made with claude and credits to shakar for prompts & finding paths
--- fully made with claude and credits to shakar for prompts & finding paths
 local E = {}
 E.Players = game:GetService("Players")
 E.RunService = game:GetService("RunService")
